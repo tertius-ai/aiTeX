@@ -18,6 +18,7 @@
 # the count from 47/53 to 40/53, which is the number that agrees with
 # `tools/corpus_check.sh` finding 0 of 34 real papers matching. The looser one
 # was the reason those two instruments told opposite stories.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST="$ROOT/target/release/aitex"
@@ -91,7 +92,7 @@ for p in $PACKAGES; do
   # A package that loads with errors is not a package that loads — it is the
   # difference between `tools/packages.sh` saying 47/53 and the corpus saying
   # 0/34.
-  full=$(AITEX_DVI=p.dvi timeout 60 "$FAST" pass p.tex --fmt fmt.afmt 2>&1)
+  full=$(AITEX_DVI=p.dvi limit 60 "$FAST" pass p.tex --fmt fmt.afmt 2>&1)
   out=$(echo "$full" | tail -2)
   errs=$(echo "$full" | grep -ac '^!' || true)
   if echo "$out" | grep -q 'undef=0 (0 distinct)' \

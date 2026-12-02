@@ -16,6 +16,7 @@
 # and tools/showbox_check.sh already holds that format to TeX's.
 #
 #   tools/warn_check.sh [name]
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 cd "$(dirname "$0")/.." || exit 2
 ROOT=$(pwd)
@@ -45,7 +46,7 @@ for f in tests/warn/*.tex; do
   [ -n "$ONLY" ] && [ "$name" != "$ONLY" ] && continue
   CASES=$((CASES + 1))
   cp "$f" "$TMP/b.tex"
-  ( cd "$TMP" && max_print_line=1000 timeout 120 tex -ini \
+  ( cd "$TMP" && max_print_line=1000 limit 120 tex -ini \
       -interaction=nonstopmode b.tex >/dev/null 2>&1 )
   extract "$TMP/b.log" > "$TMP/ref.seq"
   if [ ! -s "$TMP/ref.seq" ]; then
@@ -54,7 +55,7 @@ for f in tests/warn/*.tex; do
   fi
   # Node building is off unless the engine is asked for output, and a box that
   # is never packed is never reported.
-  ( cd "$TMP" && max_print_line=1000 AITEX_MAX_STEPS=400000000 timeout 120 "$BIN" pass b.tex --ini -o b.dvi >ours.out 2>&1 )
+  ( cd "$TMP" && max_print_line=1000 AITEX_MAX_STEPS=400000000 limit 120 "$BIN" pass b.tex --ini -o b.dvi >ours.out 2>&1 )
   extract "$TMP/ours.out" > "$TMP/our.seq"
   n=$(wc -l < "$TMP/ref.seq" | tr -d ' ')
   TOTAL=$((TOTAL + n))

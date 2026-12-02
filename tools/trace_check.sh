@@ -23,6 +23,7 @@
 # one print waits on giving the transcript a real character stream.
 #
 #   tools/trace_check.sh [name]
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 cd "$(dirname "$0")/.." || exit 2
 ROOT=$(pwd)
@@ -122,7 +123,7 @@ for f in tests/trace/*.tex; do
   # blank lines the `print_ln`s after it produce.
   MPL=1000
   head -1 "$f" | grep -q '^%% max_print_line: default' && MPL=""
-  ( cd "$TMP" && env ${MPL:+max_print_line=$MPL} timeout 120 tex -ini \
+  ( cd "$TMP" && env ${MPL:+max_print_line=$MPL} limit 120 tex -ini \
       -interaction=nonstopmode b.tex >/dev/null 2>&1 )
   filter "$TMP/b.log" > "$TMP/ref.seq"
   if [ ! -s "$TMP/ref.seq" ]; then
@@ -134,7 +135,7 @@ for f in tests/trace/*.tex; do
   # Node building is off unless the engine is asked for output, and a trace of
   # a run that never typeset anything is not the trace being tested.
   ( cd "$TMP" && env ${MPL:+max_print_line=$MPL} AITEX_MAX_STEPS=400000000 \
-      timeout 120 "$BIN" pass b.tex --ini -o b.dvi >ours.out 2>&1 )
+      limit 120 "$BIN" pass b.tex --ini -o b.dvi >ours.out 2>&1 )
   filter "$TMP/ours.out" > "$TMP/our.seq"
 
   n=$(wc -l < "$TMP/ref.seq" | tr -d ' ')

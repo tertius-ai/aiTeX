@@ -10,6 +10,7 @@
 # where pdfTeX-in-DVI-mode does, that direct page events match an independent
 # parse of those DVI bytes, and that the PDF driver materializes the specials
 # into independently readable PDF objects.
+. "$(dirname "$0")/lib/limit.sh"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="$ROOT/target/release/aitex"
@@ -70,7 +71,7 @@ convert -size 120x80 gradient:'#d02020-#20d060' -quality 88 \
   "$TMP/ours/colour.jpg"
 cp "$TMP/ours/alpha.png" "$TMP/ours/opaque-alpha.png" \
   "$TMP/ours/colour.jpg" "$TMP/ref/"
-( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
     -jobname='figure with space' pdfpages-source.tex >/dev/null 2>&1 )
 cp "$TMP/ref/figure with space.pdf" "$TMP/ours/figure with space.pdf"
 "$ROOT/tools/mkfmt.sh" "$TMP/ours" >/dev/null 2>&1 || {
@@ -79,10 +80,10 @@ cp "$TMP/ref/figure with space.pdf" "$TMP/ours/figure with space.pdf"
 # An explicit historic `[pdftex]` package option must not bypass aiTeX's image
 # transport. Compare the extracted text as a compact assertion that the vector
 # PDF page was imported between both surrounding text runs.
-( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
     -jobname=explicit-reference explicit-pdftex-graphics.tex >/dev/null 2>&1 )
 ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass explicit-pdftex-graphics.tex --fmt fmt.afmt \
+    limit 300 "$BIN" pass explicit-pdftex-graphics.tex --fmt fmt.afmt \
       -halt-on-error -o explicit-ours.pdf >/dev/null 2>explicit-ours.err )
 mutool draw -q -F txt -o "$TMP/ref/explicit.txt" "$TMP/ref/explicit-reference.pdf"
 mutool draw -q -F txt -o "$TMP/ours/explicit.txt" "$TMP/ours/explicit-ours.pdf"
@@ -105,10 +106,10 @@ PYEOF
 # A zero pdfTeX page dimension is an automatic-size request, not a request to
 # fall back to Letter. Compare the resulting MediaBox so cropped documents
 # such as `standalone` retain their per-page geometry.
-( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
     -jobname=page-size-reference pdf-page-size.tex >/dev/null 2>&1 )
 ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass pdf-page-size.tex --fmt fmt.afmt \
+    limit 300 "$BIN" pass pdf-page-size.tex --fmt fmt.afmt \
       -halt-on-error -o page-size-ours.pdf >/dev/null 2>page-size-ours.err )
 mutool info "$TMP/ref/page-size-reference.pdf" >"$TMP/ref/page-size.info"
 mutool info "$TMP/ours/page-size-ours.pdf" >"$TMP/ours/page-size.info"
@@ -140,14 +141,14 @@ mkdir -p "$TMP/pdfx-one" "$TMP/pdfx-full"
 cp "$FIXTURE/pdfx-shellescape.tex" "$TMP/pdfx-one/"
 cp "$FIXTURE/pdfx-shellescape.tex" "$TMP/pdfx-full/"
 for _pass in 1 2; do
-  ( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+  ( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
       pdfx-shellescape.tex >/dev/null 2>&1 )
 done
 ( cd "$TMP/pdfx-one" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass pdfx-shellescape.tex --fmt "$TMP/ours/fmt.afmt" \
+    limit 300 "$BIN" pass pdfx-shellescape.tex --fmt "$TMP/ours/fmt.afmt" \
       -halt-on-error -o pdfx-one.pdf >/dev/null 2>pdfx-one.err )
 ( cd "$TMP/pdfx-full" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pdfx-shellescape.tex --fmt "$TMP/ours/fmt.afmt" \
+    limit 300 "$BIN" pdfx-shellescape.tex --fmt "$TMP/ours/fmt.afmt" \
       --no-cache -halt-on-error -o pdfx-full.pdf >/dev/null 2>pdfx-full.err )
 for mode in one full; do
   directory="$TMP/pdfx-$mode"
@@ -223,15 +224,15 @@ PYEOF
 
 # Two passes resolve the internal links and section bookmark in both engines.
 for _pass in 1 2; do
-  ( cd "$TMP/ref" && timeout 300 latex -interaction=nonstopmode -output-format=dvi \
+  ( cd "$TMP/ref" && limit 300 latex -interaction=nonstopmode -output-format=dvi \
       driver-features.tex >/dev/null 2>&1 )
   ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-      AITEX_PDF_DIFFERENTIAL=1 timeout 300 "$BIN" pass driver-features.tex \
+      AITEX_PDF_DIFFERENTIAL=1 limit 300 "$BIN" pass driver-features.tex \
       --fmt fmt.afmt -o features.pdf \
       >/dev/null 2>aitex.err )
 done
 ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass driver-features.tex --fmt fmt.afmt -o features.dvi \
+    limit 300 "$BIN" pass driver-features.tex --fmt fmt.afmt -o features.dvi \
     >/dev/null 2>aitex-dvi.err )
 
 ref_errors=$(grep -c '^!' "$TMP/ref/driver-features.log" 2>/dev/null || true)
@@ -375,15 +376,15 @@ PYEOF
 # strings, and page-local media boxes.  DVI drawing parity remains the first
 # oracle; two independent readers then validate the materialized PDF.
 for _pass in 1 2; do
-  ( cd "$TMP/ref" && timeout 300 latex -interaction=nonstopmode -output-format=dvi \
+  ( cd "$TMP/ref" && limit 300 latex -interaction=nonstopmode -output-format=dvi \
       advanced-features.tex >/dev/null 2>&1 )
   ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-      AITEX_PDF_DIFFERENTIAL=1 timeout 300 "$BIN" pass advanced-features.tex \
+      AITEX_PDF_DIFFERENTIAL=1 limit 300 "$BIN" pass advanced-features.tex \
       --fmt fmt.afmt -o advanced.pdf \
       >/dev/null 2>advanced.err )
 done
 ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass advanced-features.tex --fmt fmt.afmt -o advanced.dvi \
+    limit 300 "$BIN" pass advanced-features.tex --fmt fmt.afmt -o advanced.dvi \
     >/dev/null 2>advanced-dvi.err )
 
 ref_errors=$(grep -c '^!' "$TMP/ref/advanced-features.log" 2>/dev/null || true)
@@ -482,10 +483,10 @@ PYEOF
 # the actual direct-PDF composition.
 ( cd "$TMP/ours" && extractbb alpha.png >/dev/null && extractbb colour.jpg >/dev/null )
 ( cd "$TMP/ref" && \
-    timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+    limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
       -jobname=raster-reference raster-formats.tex >/dev/null 2>&1 )
 ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass raster-formats.tex --fmt fmt.afmt -halt-on-error \
+    limit 300 "$BIN" pass raster-formats.tex --fmt fmt.afmt -halt-on-error \
       -o raster-ours.pdf >/dev/null 2>raster-ours.err )
 mutool clean -d "$TMP/ours/raster-ours.pdf" "$TMP/ours/raster-clean.pdf" \
   >"$TMP/ours/raster-mutool.out" 2>&1
@@ -530,10 +531,10 @@ PYEOF
 # Xy-pic selects its direct-pdf driver because aiTeX truthfully advertises a
 # final PDF artifact.  Its pdfTeX literals must survive the private DVI and
 # retain pdfTeX's local origin, precision, and stroke width.
-( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
     xypic-driver.tex >/dev/null 2>&1 && mutool clean -d xypic-driver.pdf xypic-clean.pdf )
 ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass xypic-driver.tex --fmt fmt.afmt -halt-on-error \
+    limit 300 "$BIN" pass xypic-driver.tex --fmt fmt.afmt -halt-on-error \
     -o xypic.pdf >/dev/null 2>xypic.err && mutool clean -d xypic.pdf xypic-clean.pdf )
 python3 - "$TMP/ref/xypic-clean.pdf" "$TMP/ours/xypic-clean.pdf" <<'PYEOF'
 import re, sys
@@ -554,10 +555,10 @@ PYEOF
 # glyphtounicode table. Exact extraction grades accents, punctuation, German
 # sharp-s and a two-code-point `ff` ligature rather than merely checking that
 # the PDF contains a font object.
-( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
     -jobname=font-reference font-encodings.tex >/dev/null 2>&1 )
 ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass font-encodings.tex --fmt fmt.afmt -halt-on-error \
+    limit 300 "$BIN" pass font-encodings.tex --fmt fmt.afmt -halt-on-error \
     -o font-ours.pdf >/dev/null 2>font-ours.err )
 mutool draw -q -F txt -o "$TMP/ref/font.txt" "$TMP/ref/font-reference.pdf"
 mutool draw -q -F txt -o "$TMP/ours/font.txt" "$TMP/ours/font-ours.pdf"
@@ -599,10 +600,10 @@ PYEOF
 # second TeX encoding. The physical face receives the union glyph closure;
 # use-specific widths, encoding, and ToUnicode still produce distinct PDF font
 # dictionaries where their observable semantics differ.
-( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
     -jobname=classic-face-reference classic-face-sharing.tex >/dev/null 2>&1 )
 ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    AITEX_PDF_CLASSIC_XREF=1 timeout 300 "$BIN" pass classic-face-sharing.tex \
+    AITEX_PDF_CLASSIC_XREF=1 limit 300 "$BIN" pass classic-face-sharing.tex \
     --fmt fmt.afmt -halt-on-error -o classic-face-ours.pdf \
     >/dev/null 2>classic-face-ours.err )
 mutool draw -q -F txt -o "$TMP/ref/classic-face.txt" \
@@ -655,11 +656,11 @@ ISSUE26_TEXMFHOME="$ROOT/corpus/texlive-overlay/root/usr/share/texlive/texmf-dis
   echo "pdf features: locked TeX Live overlay is absent"; exit 1;
 }
 ( cd "$TMP/ref" && TEXMFHOME="$ISSUE26_TEXMFHOME" \
-    timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+    limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
     -jobname=issue26-reference issue-26-regressions.tex >/dev/null 2>&1 )
 ( cd "$TMP/ours" && TEXMFHOME="$ISSUE26_TEXMFHOME" \
     AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass issue-26-regressions.tex --fmt fmt.afmt -halt-on-error \
+    limit 300 "$BIN" pass issue-26-regressions.tex --fmt fmt.afmt -halt-on-error \
     -o issue26-ours.pdf >/dev/null 2>issue26-ours.err )
 mutool clean -d "$TMP/ours/issue26-ours.pdf" "$TMP/ours/issue26-clean.pdf" \
   >"$TMP/ours/issue26-mutool.out" 2>&1
@@ -694,11 +695,11 @@ echo "OK #26 scanners, savepos, spaced graphic, and valid Fourier Type 1 subsets
 # proves its resolver explicitly asks TeX Live to generate `tcrm1000.600pk`,
 # then parses and embeds the real bitmaps as Type 3 rather than substituting
 # another face.
-( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
     -jobname=bitmap-reference bitmap-font.tex >/dev/null 2>&1 )
 ( cd "$TMP/ours" && mkdir -p texmf-var && TEXMFVAR="$TMP/ours/texmf-var" \
     AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass bitmap-font.tex --fmt fmt.afmt -halt-on-error \
+    limit 300 "$BIN" pass bitmap-font.tex --fmt fmt.afmt -halt-on-error \
     -o bitmap-ours.pdf >/dev/null 2>bitmap-ours.err )
 mutool clean "$TMP/ours/bitmap-ours.pdf" "$TMP/ours/bitmap-clean.pdf" \
   >"$TMP/ours/bitmap-clean.out" 2>&1
@@ -760,7 +761,7 @@ PYEOF
 # name the unresolved program, and not leave private DVI bytes under `.pdf`.
 cp "$(kpsewhich cmr10.tfm)" "$TMP/ours/aitex-unmapped-font.tfm"
 if ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass unmapped-font.tex --fmt fmt.afmt -halt-on-error \
+    limit 300 "$BIN" pass unmapped-font.tex --fmt fmt.afmt -halt-on-error \
     -o unmapped.pdf >/dev/null 2>unmapped.err ); then
   echo "pdf features: unmapped font unexpectedly produced a PDF"
   exit 1
@@ -780,10 +781,10 @@ echo "OK missing font program fails explicitly without a corrupt artifact"
 # pdfpages must use the dvipdfmx graphics transport, not infer its direct-pdf
 # backend merely from `\pdftexversion`.  Include source pages in reverse order
 # so the check also proves that `pdf:epdf page N` reaches the rasterizer.
-( cd "$TMP/ours" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+( cd "$TMP/ours" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
     pdfpages-source.tex >/dev/null 2>&1 )
 ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$BIN" pass pdfpages-driver.tex --fmt fmt.afmt -halt-on-error \
+    limit 300 "$BIN" pass pdfpages-driver.tex --fmt fmt.afmt -halt-on-error \
     -o pdfpages.pdf >/dev/null 2>pdfpages.err )
 mutool draw -q -F ppm -r 36 -o "$TMP/ours/pdfpages-%d.ppm" \
   "$TMP/ours/pdfpages.pdf" 1-2

@@ -326,6 +326,9 @@ fn run_filesystem_watch() {
     discard_watch_output(&output);
     let mut sequence = 0u64;
     let mut detail = "initial build";
+    // The run whose output is published. A failed run never replaces it, and
+    // the failure line names it so the open PDF is not mistaken for this run's.
+    let mut published_run = None;
 
     loop {
         sequence += 1;
@@ -341,6 +344,12 @@ fn run_filesystem_watch() {
         }
         if failed {
             discard_watch_output(&output);
+            let left = FailedOutput::unwritten(&output, published_run);
+            let summary = failure_summary(observation.errors, Some(&output), left);
+            cli_fail(started.elapsed(), &summary);
+            cli_fail_redirected(&summary);
+        } else {
+            published_run = Some(sequence);
         }
 
         let mut next = project_watch_set(&root, input, &observation);
@@ -487,6 +496,7 @@ mod watch_tests {
                 Some(&path_text),
             )],
             written_files: Vec::new(),
+            errors: 0,
         };
         let watched = project_watch_set(&root, "main.tex", &observation);
         assert!(watched.files[&path].metadata_sensitive);

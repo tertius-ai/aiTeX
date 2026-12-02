@@ -3,6 +3,7 @@
 # The DVI font names prove which encoding-specific metrics were actually used;
 # positioned drawing parity, embedded programs, ToUnicode maps, extraction,
 # and raster comparison grade the complete route to the final PDF.
+. "$(dirname "$0")/lib/limit.sh"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,21 +47,21 @@ cp "$TYPEWRITER_FIXTURE" "$TMP/ref/"
   echo "font matrix: could not build format"; exit 1;
 }
 
-( cd "$TMP/ref" && timeout 300 latex -interaction=nonstopmode -halt-on-error \
+( cd "$TMP/ref" && limit 300 latex -interaction=nonstopmode -halt-on-error \
     font-matrix.tex >/dev/null 2>&1 ) || {
   echo "font matrix: reference LaTeX rejected the fixture"; exit 1;
 }
-( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
     font-matrix.tex >/dev/null 2>&1 ) || {
   echo "font matrix: reference pdfLaTeX rejected the fixture"; exit 1;
 }
-( cd "$TMP/ours" && timeout 300 "$BIN" pass font-matrix.tex --fmt fmt.afmt \
+( cd "$TMP/ours" && limit 300 "$BIN" pass font-matrix.tex --fmt fmt.afmt \
     -halt-on-error -o font-matrix.dvi >/dev/null 2>dvi.err ) || {
   echo "font matrix: aiTeX rejected the DVI fixture"
   sed -n '1,80p' "$TMP/ours/dvi.err"
   exit 1
 }
-( cd "$TMP/ours" && timeout 300 "$BIN" pass font-matrix.tex --fmt fmt.afmt \
+( cd "$TMP/ours" && limit 300 "$BIN" pass font-matrix.tex --fmt fmt.afmt \
     -halt-on-error -o font-matrix.pdf >/dev/null 2>pdf.err ) || {
   echo "font matrix: aiTeX rejected the PDF fixture"
   sed -n '1,80p' "$TMP/ours/pdf.err"
@@ -213,11 +214,11 @@ PYEOF
 # encoding.  Their semantic vectors live in TeX Live's consolidated
 # `dvips-all.enc`; failure to consult it used to reject four otherwise-correct
 # corpus papers only at the final PDF conversion step.
-( cd "$TMP/ref" && TEXMFHOME="$OVERLAY" timeout 300 latex \
+( cd "$TMP/ref" && TEXMFHOME="$OVERLAY" limit 300 latex \
     -interaction=nonstopmode -halt-on-error overlay-fonts.tex >/dev/null 2>&1 ) || {
   echo "font matrix: reference LaTeX rejected the overlay-font fixture"; exit 1;
 }
-( cd "$TMP/ours" && TEXMFHOME="$OVERLAY" timeout 300 "$BIN" pass overlay-fonts.tex \
+( cd "$TMP/ours" && TEXMFHOME="$OVERLAY" limit 300 "$BIN" pass overlay-fonts.tex \
     --fmt fmt.afmt -halt-on-error -o overlay-fonts.dvi >/dev/null 2>overlay-dvi.err ) || {
   echo "font matrix: aiTeX rejected the overlay-font DVI fixture"
   sed -n '1,80p' "$TMP/ours/overlay-dvi.err"
@@ -230,7 +231,7 @@ if ! cmp -s "$TMP/ref/overlay-draws" "$TMP/ours/overlay-draws"; then
   diff -u "$TMP/ref/overlay-draws" "$TMP/ours/overlay-draws" | sed -n '1,24p'
   exit 1
 fi
-( cd "$TMP/ours" && TEXMFHOME="$OVERLAY" timeout 300 "$BIN" pass overlay-fonts.tex \
+( cd "$TMP/ours" && TEXMFHOME="$OVERLAY" limit 300 "$BIN" pass overlay-fonts.tex \
     --fmt fmt.afmt -halt-on-error -o overlay-fonts.pdf >/dev/null 2>overlay-pdf.err ) || {
   echo "font matrix: aiTeX rejected the overlay-font PDF fixture"
   sed -n '1,80p' "$TMP/ours/overlay-pdf.err"
@@ -275,7 +276,7 @@ echo "OK overlay fonts: 3 semantic PK Type 3 fonts and encoded BBOLD10 Type 1"
 # their ToUnicode maps. Adobe glyph names describe several visual slots as
 # mathematical symbols (for example `minus` at byte `=`), which must not turn
 # source-code punctuation into different Unicode scalars during extraction.
-( cd "$TMP/ours" && timeout 300 "$BIN" pass typewriter-bitmap.tex \
+( cd "$TMP/ours" && limit 300 "$BIN" pass typewriter-bitmap.tex \
     --fmt fmt.afmt -halt-on-error -o typewriter-bitmap.pdf \
     >/dev/null 2>typewriter-bitmap.err ) || {
   echo "font matrix: aiTeX rejected the typewriter bitmap fixture"

@@ -19,6 +19,7 @@
 # its w/x/y/z movement registers more aggressively than we do, which differs
 # without anything being wrong, and not dvitype's `[...]` text runs, which group
 # by movement command and so inherit that same difference.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST="$ROOT/target/release/aitex"
@@ -46,7 +47,7 @@ PYEOF
 head -n "$(( $(wc -l < "$LTX") - 4 ))" "$LTX" > "$TMP/kernel.tex"
 printf '\\input kernel\n' > "$TMP/mkfmt.tex"
 ( cd "$TMP" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$FAST" mkfmt.tex --dump fmt.afmt >/dev/null 2>&1 )
+    limit 300 "$FAST" mkfmt.tex --dump fmt.afmt >/dev/null 2>&1 )
 [ -s "$TMP/fmt.afmt" ] || { echo "could not build a format"; exit 1; }
 
 chars() { dvitype -output-level=2 -page-start='*' "$1" 2>/dev/null |
@@ -92,11 +93,11 @@ while IFS=$'\t' read -r dir root; do
           "$work"/*.spl "$work"/*.fls "$work"/*.fdb_latexmk \
           "$work"/*.out.ps "$work"/*.run.xml "$work"/*.bcf 2>/dev/null
   done
-  ( cd "$ref" && timeout 120 pdflatex -output-format=dvi -interaction=nonstopmode \
+  ( cd "$ref" && limit 120 pdflatex -output-format=dvi -interaction=nonstopmode \
       -no-shell-escape -halt-on-error "$root" >/dev/null 2>&1 )
   rr=$?
   ( cd "$ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-      timeout 120 "$FAST" pass "$root" --fmt fmt.afmt -o "$b-ours.dvi" >/dev/null 2>err.txt )
+      limit 120 "$FAST" pass "$root" --fmt fmt.afmt -o "$b-ours.dvi" >/dev/null 2>err.txt )
   # The format carries an engine fingerprint, so rebuilding the binary while
   # this is running makes every remaining project fail to load it — and a
   # project that never started looks exactly like one that set no characters.

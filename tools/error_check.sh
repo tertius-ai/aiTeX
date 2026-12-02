@@ -39,6 +39,7 @@
 # from probes and would only restate ErrorKind::help.
 #
 #   tools/error_check.sh [name]
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 cd "$(dirname "$0")/.." || exit 2
 ROOT=$(pwd)
@@ -113,10 +114,10 @@ for f in tests/errors/*.tex; do
   # the range has to be judged against eTeX or it would be measuring our own
   # deliberate decision. Everything else is the same in both.
   if head -1 "$f" | grep -q '^%% reference: etex'; then
-    ( cd "$TMP" && max_print_line=1000 timeout 120 pdftex -ini -etex \
+    ( cd "$TMP" && max_print_line=1000 limit 120 pdftex -ini -etex \
         -interaction=nonstopmode b.tex >/dev/null 2>&1 )
   else
-    ( cd "$TMP" && max_print_line=1000 timeout 120 tex -ini \
+    ( cd "$TMP" && max_print_line=1000 limit 120 tex -ini \
         -interaction=nonstopmode b.tex >/dev/null 2>&1 )
   fi
   extract "$TMP/b.log" > "$TMP/ref.seq"
@@ -128,7 +129,7 @@ for f in tests/errors/*.tex; do
 
   # Node building is off unless the engine is asked for output, and the errors
   # a run raises depend on how far it gets.
-  ( cd "$TMP" && max_print_line=1000 AITEX_MAX_STEPS=400000000 timeout 120 "$BIN" pass b.tex --ini -o b.dvi >ours.out 2>&1 )
+  ( cd "$TMP" && max_print_line=1000 AITEX_MAX_STEPS=400000000 limit 120 "$BIN" pass b.tex --ini -o b.dvi >ours.out 2>&1 )
   extract "$TMP/ours.out" > "$TMP/our.seq"
 
   n=$(wc -l < "$TMP/ref.seq" | tr -d ' ')

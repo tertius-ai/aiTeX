@@ -28,6 +28,9 @@ struct RunOutcome {
     dependencies: Vec<CacheDependency>,
     written_files: Vec<String>,
     diagnostics: Vec<aitex_core::Diagnostic>,
+    /// TeX's own error count for the pass, including errors past the stored
+    /// diagnostics.
+    errors: u64,
 }
 
 fn control_sequence_name(diagnostic: &aitex_engine::fast::Diagnostic) -> String {
@@ -1662,6 +1665,7 @@ fn run() -> RunOutcome {
     // Closing transcript lines belong to one job only; retaining them would
     // make every later `.log` repeat the output records of earlier builds.
     LOG_TAIL.with(|tail| tail.borrow_mut().clear());
+    OUTPUT_PUBLISHED.store(false, std::sync::atomic::Ordering::Relaxed);
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let path = input_argument(&arguments)
         .expect("main validated the input argument")
@@ -1897,6 +1901,7 @@ fn run() -> RunOutcome {
                             dependencies: hit.dependencies,
                             written_files,
                             diagnostics: Vec::new(),
+                            errors: 0,
                         };
                     }
                     Err(error) => {
@@ -2006,6 +2011,7 @@ fn run() -> RunOutcome {
                                     dependencies: hit.dependencies,
                                     written_files,
                                     diagnostics: Vec::new(),
+                                    errors: 0,
                                 };
                             }
                             Err(error) => {
@@ -2057,6 +2063,7 @@ fn run() -> RunOutcome {
                     dependencies,
                     written_files: Vec::new(),
                     diagnostics: Vec::new(),
+                    errors: 0,
                 };
             }
             pending_project = Some(PendingCache {
@@ -3135,6 +3142,7 @@ fn run() -> RunOutcome {
                 dependencies,
                 written_files: Vec::new(),
                 diagnostics: Vec::new(),
+                errors: 0,
             };
         }
         // A concurrent external write can invalidate the saved artifacts after
@@ -3930,6 +3938,7 @@ fn run() -> RunOutcome {
     } else {
         Vec::new()
     };
+    let errors = f.error_count();
     drop(f);
     drop(shipper);
     drop(cache);
@@ -4098,7 +4107,16 @@ fn run() -> RunOutcome {
             rerun_needed,
         );
     } else {
-        cli_fail_pass(&front_door, t0.elapsed());
+        let left = if OUTPUT_PUBLISHED.load(std::sync::atomic::Ordering::Relaxed) {
+            FailedOutput::Written
+        } else {
+            FailedOutput::unwritten(dvi_out.as_deref().unwrap_or_default(), None)
+        };
+        cli_fail_pass(
+            &front_door,
+            t0.elapsed(),
+            &failure_summary(errors, dvi_out.as_deref(), left),
+        );
     }
     if metrics_enabled {
         emit_run_metrics(&metrics, t0.elapsed());
@@ -4110,5 +4128,6 @@ fn run() -> RunOutcome {
         dependencies: observed_dependencies,
         written_files,
         diagnostics,
+        errors,
     }
 }

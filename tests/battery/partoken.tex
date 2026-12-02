@@ -1,0 +1,104 @@
+% pdfTeX 1.40.24's `\partokenname` and `\partokencontext`.
+%
+% `\partokenname` renames the token TeX inserts to end a paragraph: at a blank
+% line, before a vertical command in horizontal mode, and in the recovery paths
+% that insert `\par`. The renamed token is also the one §392 refuses inside a
+% non-`\long` argument, so `\par` itself becomes an ordinary control sequence.
+%
+% `\partokencontext` widens where that token is inserted. At 0, TeX's own
+% behaviour, a `}` that closes a `\vbox` while a paragraph is open ends the
+% paragraph directly and no macro sees it. At 1 the end of `\vbox`, `\vtop`
+% and `\vcenter` inserts the token instead; at 2 so do `\insert`, `\vadjust`,
+% `\output`, `\noalign` and `\valign` entries. LaTeX sets it to 2, and
+% microtype assigns it while measuring protrusion, so leaving it undefined
+% failed every document that loads microtype with a 2024 or later kernel.
+%
+% Each probe counts how many times the renamed token ran.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4
+\catcode`\^=7 \catcode`\_=8
+\font\rip=cmr10 \font\mi=cmmi10 \font\sy=cmsy10 \font\ex=cmex10
+\textfont0=\rip \scriptfont0=\rip \scriptscriptfont0=\rip
+\textfont1=\mi \scriptfont1=\mi \scriptscriptfont1=\mi
+\textfont2=\sy \scriptfont2=\sy \scriptscriptfont2=\sy
+\textfont3=\ex \scriptfont3=\ex \scriptscriptfont3=\ex
+\rip
+\hsize=100pt \vsize=200pt \parindent=0pt \baselineskip=12pt
+\lineskip=1pt \lineskiplimit=0pt \tolerance=10000
+
+\message{<meaning=\meaning\partokencontext>}
+\message{<name-meaning=\meaning\partokenname>}
+\message{<default=\the\partokencontext>}
+
+\countdef\n=10
+\let\endgraf=\par
+\def\mypar{\global\advance\n by 1 \endgraf}
+\partokenname\mypar
+
+% A blank line inserts the renamed token. The box end does not, at 0.
+\n=0
+\setbox0\vbox{A
+
+B}
+\message{<blank-line=\the\n>}
+
+% A vertical command in horizontal mode (§1094 head_for_vmode).
+\n=0 \setbox0\vbox{A\vskip1pt}
+\message{<vskip=\the\n>}
+
+% `\par` is now an ordinary name: a non-`\long` argument may contain it.
+\def\arg#1{\message{<arg=#1>}}
+\def\par{P}
+\arg{x\par y}
+\let\par=\endgraf
+
+% Context 0: the box ends its own paragraph.
+\n=0 \setbox0\vbox{A}
+\message{<vbox-0=\the\n>}
+
+% Context 1: vertical box ends insert the token.
+\partokencontext=1
+\n=0 \setbox0\vbox{A}
+\message{<vbox-1=\the\n,\the\ht0>}
+\n=0 \setbox0\vtop{A}
+\message{<vtop-1=\the\n>}
+\n=0 \setbox0\hbox{$\vcenter{A}$}
+\message{<vcenter-1=\the\n>}
+\n=0 \setbox0\vbox{}
+\message{<empty-vbox-1=\the\n>}
+\n=0 \setbox0\vbox{\hbox{A}}
+\message{<vbox-no-paragraph-1=\the\n>}
+
+% Context 1 leaves the context-2 cases alone.
+\n=0 \setbox0\vbox{A\vadjust{B}C}
+\message{<vadjust-1=\the\n>}
+\n=0 \setbox0\vbox{\insert100{B}}
+\message{<insert-1=\the\n>}
+
+% Context 2.
+\partokencontext=2
+\n=0 \setbox0\vbox{A\vadjust{B}C}
+\message{<vadjust-2=\the\n>}
+\n=0 \setbox0\vbox{\insert100{B}}
+\message{<insert-2=\the\n>}
+\n=0 \setbox0\vbox{\halign{#\cr A\cr\noalign{B}}}
+\message{<noalign-2=\the\n>}
+\n=0 \setbox0\hbox{\valign{#\cr A\cr}}
+\message{<valign-2=\the\n>}
+\n=0
+\output={\global\setbox1\box255 \global\deadcycles=0 B}
+\hbox{}\penalty-10000
+\message{<output-2=\the\n>}
+\output={\global\setbox1\box255 \global\deadcycles=0 }
+
+% The parameter is local to a group; the name is global.
+{\partokencontext=0 \message{<inner=\the\partokencontext>}}
+\message{<restored=\the\partokencontext>}
+{\partokenname\endgraf}
+\n=0 \setbox0\vbox{A
+
+B}
+\message{<name-global=\the\n>}
+
+\partokencontext=0
+\partokenname\par
+\end

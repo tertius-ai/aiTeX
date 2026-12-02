@@ -29,6 +29,8 @@ ROOT=$(pwd)
 BIN=$ROOT/target/release/aitex
 ONLY=${1:-}
 
+. "$ROOT/tools/lib/limit.sh"
+
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 cp vendor/plain/plain.tex "$TMP/" 2>/dev/null
 
@@ -44,11 +46,11 @@ for f in tests/battery/*.tex; do
   # it will not — the e-TeX forms, which are most of the point of these files —
   # `pdftex -ini -etex`. Comparing against Knuth's own binary wherever possible
   # keeps a superset's thirty years of separate maintenance out of the oracle.
-  ( cd "$TMP" && max_print_line=1000 timeout 120 tex -ini \
+  ( cd "$TMP" && max_print_line=1000 limit 120 tex -ini \
       -interaction=nonstopmode b.tex >ref.out 2>&1 )
   ref_engine=tex
   if grep -qE '^!' "$TMP/ref.out"; then
-    ( cd "$TMP" && max_print_line=1000 timeout 120 pdftex -ini -etex \
+    ( cd "$TMP" && max_print_line=1000 limit 120 pdftex -ini -etex \
         -interaction=nonstopmode b.tex >ref.out 2>&1 )
     ref_engine=etex
   fi
@@ -60,7 +62,7 @@ for f in tests/battery/*.tex; do
     continue
   fi
 
-  ( cd "$TMP" && max_print_line=1000 timeout 120 "$BIN" pass b.tex --ini -o b.dvi >ours.out 2>&1 )
+  ( cd "$TMP" && max_print_line=1000 limit 120 "$BIN" pass b.tex --ini -o b.dvi >ours.out 2>&1 )
 
   # Compare only the `<...>` probes each battery prints, so banners, allocation
   # logs and TeX's own `[1]` page numbers do not drown the signal. Every

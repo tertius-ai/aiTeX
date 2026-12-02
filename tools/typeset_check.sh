@@ -18,6 +18,7 @@
 # cleverly than TeX does (`right3` where it reuses `w0`), which makes our files
 # larger without moving anything. That is a real difference and it is noted in
 # docs/HANDOFF-fast-engine.md, but it is not a typesetting difference.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST="$ROOT/target/release/aitex"
@@ -165,7 +166,7 @@ for c in $CASES; do
   { printf '%s' "$PRE"; case_body "$c"; echo '\end'; } > "r_$c.tex"
 
   AITEX_NO_INPUT=1 AITEX_DVI="$TMP/o_$c.dvi" "$FAST" pass "o_$c.tex" --ini >/dev/null 2>&1
-  timeout 120 tex -ini -interaction=batchmode "r_$c.tex" >/dev/null 2>&1
+  limit 120 tex -ini -interaction=batchmode "r_$c.tex" >/dev/null 2>&1
 
   if [ ! -s "o_$c.dvi" ] || [ ! -s "r_$c.dvi" ]; then
     printf '  FAIL  %-9s no output (ours %s, tex %s)\n' "$c" \
@@ -198,7 +199,7 @@ done
 plain_case() {  # <name> <body>
   printf '%s' "$2" > "plain_$1.tex"
   AITEX_MAX_STEPS=900000000 AITEX_DVI="$TMP/o_$1.dvi" "$FAST" pass "plain_$1.tex" --ini >/dev/null 2>&1
-  timeout 120 tex -interaction=batchmode "plain_$1.tex" >/dev/null 2>&1
+  limit 120 tex -interaction=batchmode "plain_$1.tex" >/dev/null 2>&1
   mv -f "plain_$1.dvi" "r_$1.dvi" 2>/dev/null
   if [ ! -s "$TMP/o_$1.dvi" ] || [ ! -s "r_$1.dvi" ]; then
     printf '  FAIL  %-9s no output\n' "$1"; fails=$((fails + 1)); return
@@ -653,7 +654,7 @@ CASES="$CASES rich"
 
 printf '%s' "$PLAIN_BODY" > plain_doc.tex
 AITEX_MAX_STEPS=900000000 AITEX_DVI="$TMP/o_plain.dvi" "$FAST" pass plain_doc.tex --ini >/dev/null 2>&1
-timeout 120 tex -interaction=batchmode plain_doc.tex >/dev/null 2>&1
+limit 120 tex -interaction=batchmode plain_doc.tex >/dev/null 2>&1
 mv -f plain_doc.dvi r_plain.dvi 2>/dev/null
 if [ -s "$TMP/o_plain.dvi" ] && [ -s r_plain.dvi ]; then
   hdiff=$(diff <(positions "$TMP/o_plain.dvi") <(positions r_plain.dvi) | grep -c '^<')

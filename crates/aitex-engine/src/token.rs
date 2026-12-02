@@ -259,6 +259,9 @@ pub struct Tokenizer<'a> {
     /// physically shortens its line buffer).
     contractions: Vec<(usize, usize, char, bool)>,
     in_control_sequence: bool,
+    /// What a blank line produces: `\par` unless pdfTeX's `\partokenname`
+    /// renamed it. `None` interns `par` on demand.
+    par_token: Option<Token>,
 }
 
 impl<'a> Tokenizer<'a> {
@@ -300,7 +303,13 @@ impl<'a> Tokenizer<'a> {
             pending_line_start: false,
             line_endchar: 13,
             endlinechar: 13,
+            par_token: None,
         }
+    }
+
+    /// The token a blank line produces (`tex.web` §347's `par_token`).
+    pub fn set_par_token(&mut self, t: Token) {
+        self.par_token = Some(t);
     }
 
     /// Intern a control-sequence name into the shared table.
@@ -660,7 +669,9 @@ impl<'a> Tokenizer<'a> {
                     self.state = State::NewLine;
                     match prior {
                         // Blank line: a paragraph break.
-                        State::NewLine => return Some(self.cs("par")),
+                        State::NewLine => {
+                            return Some(self.par_token.unwrap_or_else(|| self.cs("par")));
+                        }
                         // Line break mid-text behaves as a space.
                         State::MidLine => return Some(Token::Char(' ', CatCode::Space)),
                         // Right after a control word: swallowed entirely.

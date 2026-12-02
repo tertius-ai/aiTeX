@@ -13,6 +13,7 @@
 # well as hard milestones. In particular, the INITEX transcript is its own
 # small semantic target; hiding it behind a successful format dump made a large
 # part of the remaining work invisible.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST="$ROOT/target/release/aitex"
@@ -43,7 +44,7 @@ command -v pltotf >/dev/null && pltotf trip.pl trip.tfm >/dev/null 2>&1
 # 256 is rejected. Compatibility mode makes that test meaningful without
 # narrowing the product default.
 AITEX_MAX_COMMANDS=200000000 AITEX_MAX_STEPS=200000000 \
-  AITEX_DVI=pass1.dvi timeout 300 "$FAST" pass trip.tex --ini --tex82 >/dev/null 2>err.txt
+  AITEX_DVI=pass1.dvi limit 300 "$FAST" pass trip.tex --ini --tex82 >/dev/null 2>err.txt
 case $? in
   124) echo "TRIP pass 1: DOES NOT FINISH within the timeout."; exit 1 ;;
   134) echo "TRIP pass 1: CRASHES."; exit 1 ;;
@@ -53,7 +54,7 @@ if [ ! -s trip.fmt ]; then echo "TRIP pass 1: no trip.fmt written"; exit 1; fi
 echo "TRIP pass 1: dumps trip.fmt ($(stat -c%s trip.fmt) bytes) and halts, as it should."
 
 AITEX_MAX_COMMANDS=200000000 AITEX_MAX_STEPS=200000000 \
-  AITEX_DVI=trip-ours.dvi timeout "${TRIP_TYPESET_TIMEOUT:-300}" "$FAST" pass trip.tex --fmt trip.fmt --tex82 \
+  AITEX_DVI=trip-ours.dvi limit "${TRIP_TYPESET_TIMEOUT:-300}" "$FAST" pass trip.tex --fmt trip.fmt --tex82 \
   >/dev/null 2>err2.txt
 case $? in
   124) echo "TRIP pass 2: DOES NOT FINISH within the timeout." ;;
@@ -72,9 +73,9 @@ esac
 # output differences.
 if command -v dvitype >/dev/null; then
   rm -f trip.dvi
-  timeout 300 tex -ini -interaction=batchmode trip.tex >/dev/null 2>&1
+  limit 300 tex -ini -interaction=batchmode trip.tex >/dev/null 2>&1
   [ -f trip.log ] && cp trip.log tex-tripin.log
-  timeout 300 tex -interaction=batchmode "&trip" trip.tex >/dev/null 2>&1
+  limit 300 tex -interaction=batchmode "&trip" trip.tex >/dev/null 2>&1
   # This machine's TeX ran the full two-pass protocol just now, so its own
   # transcript is here — keep it, it is the oracle that matters (see below).
   [ -f trip.log ] && cp trip.log tex-trip.log
@@ -117,8 +118,8 @@ if [ -n "${BISECT:-}" ]; then
   probe() { # $1 = line count; echoes "<ours> <tex>"
     { head -n "$1" trip.tex; printf '\\fi\n\\end\n'; } > cut.tex
     AITEX_MAX_COMMANDS=200000000 AITEX_MAX_STEPS=200000000 \
-      AITEX_DVI=cut-ours.dvi timeout 120 "$FAST" pass cut.tex --ini --tex82 >/dev/null 2>&1
-    timeout 120 tex -ini -interaction=batchmode cut.tex >/dev/null 2>&1
+      AITEX_DVI=cut-ours.dvi limit 120 "$FAST" pass cut.tex --ini --tex82 >/dev/null 2>&1
+    limit 120 tex -ini -interaction=batchmode cut.tex >/dev/null 2>&1
     echo "$(chars cut-ours.dvi) $(chars cut.dvi)"
   }
   total=$(wc -l < trip.tex)
@@ -147,12 +148,12 @@ fi
 # number is that it finishes at all.
 if command -v tex >/dev/null; then
   t0=$(date +%s%N)
-  timeout 300 tex -ini -interaction=batchmode trip.tex >/dev/null 2>&1
+  limit 300 tex -ini -interaction=batchmode trip.tex >/dev/null 2>&1
   t1=$(date +%s%N)
   echo
   printf 'tex -ini on trip.tex: %s ms (it does the typesetting pass too)\n' "$(( (t1-t0)/1000000 ))"
   t0=$(date +%s%N)
-  AITEX_MAX_COMMANDS=200000000 AITEX_MAX_STEPS=200000000 timeout 300 "$FAST" pass trip.tex --ini --tex82 >/dev/null 2>&1
+  AITEX_MAX_COMMANDS=200000000 AITEX_MAX_STEPS=200000000 limit 300 "$FAST" pass trip.tex --ini --tex82 >/dev/null 2>&1
   t1=$(date +%s%N)
   printf 'aitex expansion pass:  %s ms (no typesetting — not comparable, listed for scale)\n' "$(( (t1-t0)/1000000 ))"
 fi

@@ -89,7 +89,7 @@ Default cache:
   Unix/Linux            $XDG_CACHE_HOME/aitex or ~/.cache/aitex
   macOS                 $XDG_CACHE_HOME/aitex or ~/Library/Caches/aiTeX
 
-The first LaTeX build creates and validates formats/latex.afmt there.
+The first LaTeX build creates and validates formats/<key>/latex.afmt there.
 "#;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

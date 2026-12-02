@@ -12,6 +12,7 @@
 #    same questions — register values, catcodes, dimensions — and the answers
 #    are diffed. An engine that silently does the wrong thing must score worse
 #    than one that fails loudly, or the metric rewards hiding bugs.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BIN=${BIN:-$ROOT/target/release/aitex}
@@ -70,7 +71,7 @@ ask() { # $1=engine  $2=lines
   printf '\\end\n' >> "$tmp/body.tex"
   if [ "$1" = ref ]; then
     cp "$tmp/body.tex" "$tmp/r.tex"
-    ( cd "$tmp" && max_print_line=1000 timeout 60 tex -ini -interaction=nonstopmode r.tex >/dev/null 2>&1 )
+    ( cd "$tmp" && max_print_line=1000 limit 60 tex -ini -interaction=nonstopmode r.tex >/dev/null 2>&1 )
     # If real TeX itself errored, this is not a valid truncation point. Its log
     # still *looks* like it answered: a runaway definition dumps the absorbed
     # text, which includes the probe lines verbatim, and an unexpanded
@@ -82,7 +83,7 @@ ask() { # $1=engine  $2=lines
     fi
     grep -oE '\[[a-z0-9-]+=[^]]*\]' "$tmp/r.log" 2>/dev/null | sort > "$out"
   else
-    ( cd "$tmp" && max_print_line=1000 timeout 60 "$BIN" pass body.tex --ini -o m.dvi 2>&1 ) \
+    ( cd "$tmp" && max_print_line=1000 limit 60 "$BIN" pass body.tex --ini -o m.dvi 2>&1 ) \
       | grep -oE '\[[a-z0-9-]+=[^]]*\]' | sort > "$out"
   fi
   [ -s "$out" ] && cat "$out"
@@ -124,11 +125,11 @@ printf 'plain.tex: %d/%d lines loaded (%d%%), %s/%s probes agree with real TeX\n
 # characters `='177` on the page while all 27 answers stayed correct.
 printf '\\input plain\n\\bye\n' > "$tmp/fmt.tex"
 cp "$PLAIN" "$tmp/plain.tex"
-( cd "$tmp" && max_print_line=1000 timeout 60 tex -ini -interaction=nonstopmode fmt.tex >/dev/null 2>&1 )
+( cd "$tmp" && max_print_line=1000 limit 60 tex -ini -interaction=nonstopmode fmt.tex >/dev/null 2>&1 )
 ref_chars=$(dvitype "$tmp/fmt.dvi" 2>/dev/null | grep -cE '^\[.*\]$')
-( cd "$tmp" && timeout 60 "$BIN" pass fmt.tex --ini -o fmt-mine.dvi >/dev/null 2>&1 )
+( cd "$tmp" && limit 60 "$BIN" pass fmt.tex --ini -o fmt-mine.dvi >/dev/null 2>&1 )
 mine_chars=$(dvitype "$tmp/fmt-mine.dvi" 2>/dev/null | grep -cE '^\[.*\]$')
-undef=$( ( cd "$tmp" && timeout 60 "$BIN" pass fmt.tex --ini -o /dev/null 2>&1 ) | grep -oE '[0-9]+ undefined' | head -1)
+undef=$( ( cd "$tmp" && limit 60 "$BIN" pass fmt.tex --ini -o /dev/null 2>&1 ) | grep -oE '[0-9]+ undefined' | head -1)
 if [ "${ref_chars:-0}" = "${mine_chars:-0}" ] && [ -z "$undef" ]; then
   printf 'loading plain.tex typesets nothing, as it should\n'
 else
@@ -141,7 +142,7 @@ if [ "$first_bad" != 0 ]; then
   if [ -z "$mine" ]; then
     printf '  stops before line %d\n' "$first_bad"
     head -n "$first_bad" "$PLAIN" > "$tmp/b.tex"; printf '\\end\n' >> "$tmp/b.tex"
-    printf '  error: %s\n' "$( ( cd "$tmp" && timeout 60 "$BIN" pass b.tex --ini -o b.dvi 2>&1 ) | grep 'aitex: [A-Z]' | head -1)"
+    printf '  error: %s\n' "$( ( cd "$tmp" && limit 60 "$BIN" pass b.tex --ini -o b.dvi 2>&1 ) | grep 'aitex: [A-Z]' | head -1)"
   else
     printf '  disagrees by line %d:\n' "$first_bad"
     while IFS= read -r l; do

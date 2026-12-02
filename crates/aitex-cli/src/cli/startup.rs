@@ -210,29 +210,90 @@ fn cli_finish_pass(
     }
 }
 
-fn cli_fail(duration: std::time::Duration) {
+/// What a failed run left at its output path. TeX recovers from most errors
+/// and keeps typesetting, so a failed run can still write a PDF; `Failed`
+/// alone does not say whether the file on disk is new, stale, or absent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FailedOutput {
+    /// This run wrote it after recovering from errors.
+    Written,
+    /// This run left an earlier file in place: watch run `n`, when known.
+    Earlier(Option<u64>),
+    /// Nothing is at the output path.
+    Missing,
+}
+
+impl FailedOutput {
+    /// Classify an output this run did not write by what is on disk.
+    fn unwritten(path: &str, earlier_run: Option<u64>) -> Self {
+        if std::path::Path::new(path).is_file() {
+            Self::Earlier(earlier_run)
+        } else {
+            Self::Missing
+        }
+    }
+}
+
+fn failure_summary(errors: u64, output: Option<&str>, left: FailedOutput) -> String {
+    let mut parts = Vec::new();
+    if errors > 0 {
+        parts.push(format!("{errors} error{}", if errors == 1 { "" } else { "s" }));
+    }
+    if let Some(path) = output {
+        parts.push(match left {
+            FailedOutput::Written => format!("{path} written anyway and may be wrong"),
+            FailedOutput::Earlier(Some(run)) => format!("{path} not updated, still from run {run}"),
+            FailedOutput::Earlier(None) => format!("{path} not updated, left from an earlier build"),
+            FailedOutput::Missing => format!("{path} not written"),
+        });
+    }
+    parts.join(" · ")
+}
+
+fn cli_fail(duration: std::time::Duration, summary: &str) {
     if !cli_present_output() {
         return;
     }
     let style = cli_style();
+    let label = style.bold(&format!("{:<9}", "Failed"));
+    let summary = if summary.is_empty() {
+        String::new()
+    } else {
+        format!("{} ", style.yellow(summary))
+    };
     eprintln!(
-        "  {} {} {}\n",
+        "  {} {label} {summary}{}\n",
         style.red("×"),
-        style.bold("Failed"),
         style.dim(&human_duration(duration)),
     );
 }
 
-fn cli_fail_pass(front_door: &FrontDoor, duration: std::time::Duration) {
-    if !matches!(front_door, FrontDoor::Build | FrontDoor::Explain | FrontDoor::Fix) {
-        cli_fail(duration);
+/// The one plain line a redirected complete build gets, for editors and
+/// scripts that capture stderr rather than reading the exit status alone.
+fn cli_fail_redirected(summary: &str) {
+    if !cli_present_output() && !summary.is_empty() {
+        eprintln!("aitex: build failed: {summary}");
     }
 }
 
-fn cli_fail_complete(front_door: &FrontDoor, duration: std::time::Duration) {
-    if !matches!(front_door, FrontDoor::Explain | FrontDoor::Fix) {
-        cli_fail(duration);
+fn cli_fail_pass(front_door: &FrontDoor, duration: std::time::Duration, summary: &str) {
+    if !matches!(front_door, FrontDoor::Build | FrontDoor::Explain | FrontDoor::Fix)
+        && !(matches!(front_door, FrontDoor::Watch) && filesystem_watch_mode())
+    {
+        cli_fail(duration, summary);
     }
+}
+
+/// Filesystem watch reports its own failure once it knows whether the last
+/// good output was kept, so a complete build inside it stays quiet.
+fn cli_fail_complete(front_door: &FrontDoor, duration: std::time::Duration, summary: &str) {
+    if matches!(front_door, FrontDoor::Explain | FrontDoor::Fix)
+        || (matches!(front_door, FrontDoor::Watch) && filesystem_watch_mode())
+    {
+        return;
+    }
+    cli_fail(duration, summary);
+    cli_fail_redirected(summary);
 }
 
 fn cli_show_diagnostics(
@@ -443,6 +504,28 @@ mod startup_tests {
             human_duration(std::time::Duration::from_millis(1250)),
             "1.25 s"
         );
+    }
+
+    #[test]
+    fn failure_summary_says_what_happened_to_the_output() {
+        use super::{FailedOutput, failure_summary};
+        assert_eq!(
+            failure_summary(24, Some("letter.pdf"), FailedOutput::Written),
+            "24 errors · letter.pdf written anyway and may be wrong"
+        );
+        assert_eq!(
+            failure_summary(1, Some("letter.pdf"), FailedOutput::Earlier(Some(3))),
+            "1 error · letter.pdf not updated, still from run 3"
+        );
+        assert_eq!(
+            failure_summary(0, Some("letter.pdf"), FailedOutput::Earlier(None)),
+            "letter.pdf not updated, left from an earlier build"
+        );
+        assert_eq!(
+            failure_summary(2, Some("letter.pdf"), FailedOutput::Missing),
+            "2 errors · letter.pdf not written"
+        );
+        assert_eq!(failure_summary(2, None, FailedOutput::Missing), "2 errors");
     }
 
     #[test]

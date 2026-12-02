@@ -28,6 +28,7 @@
 # eventually want it, since a third of trip.log is error contexts.
 #
 #   tools/showbox_check.sh [name]
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 cd "$(dirname "$0")/.." || exit 2
 ROOT=$(pwd)
@@ -88,11 +89,11 @@ for f in tests/showbox/*.tex; do
   # against an engine that was never asked the question. `tools/battery.sh` has
   # had this fallback since it was written; this file did not, and the first
   # case that needed it looked like an engine bug for a while.
-  ( cd "$TMP" && max_print_line=1000 timeout 120 tex -ini \
+  ( cd "$TMP" && max_print_line=1000 limit 120 tex -ini \
       -interaction=nonstopmode b.tex >/dev/null 2>&1 )
   ref_engine=tex
   if grep -qE '^! (Undefined control sequence|You can.t use)' "$TMP/b.log" 2>/dev/null; then
-    ( cd "$TMP" && max_print_line=1000 timeout 120 pdftex -ini -etex \
+    ( cd "$TMP" && max_print_line=1000 limit 120 pdftex -ini -etex \
         -interaction=nonstopmode b.tex >/dev/null 2>&1 )
     ref_engine=etex
   fi
@@ -108,7 +109,7 @@ for f in tests/showbox/*.tex; do
 
   # Node building is off unless the engine is asked for output, and a box
   # display of nothing is not a comparison.
-  ( cd "$TMP" && max_print_line=1000 AITEX_MAX_STEPS=400000000 timeout 120 "$BIN" pass b.tex --ini -o b.dvi >ours.out 2>&1 )
+  ( cd "$TMP" && max_print_line=1000 AITEX_MAX_STEPS=400000000 limit 120 "$BIN" pass b.tex --ini -o b.dvi >ours.out 2>&1 )
   extract "$TMP/ours.out" > "$TMP/our.seq"
 
   n=$(grep -cE '^(> .?box[0-9]+=|### |Completed box)' "$TMP/ref.seq")

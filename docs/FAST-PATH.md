@@ -22,9 +22,9 @@ make
 
 This creates `bin/aitex` and prewarms `.aitex/format/fmt.afmt` against the
 installed TeX Live or MacTeX tree. A binary installed from a native bundle
-instead creates `$XDG_CACHE_HOME/aitex/formats/latex.afmt` (or the platform
-fallback below) on its first document build. `aitex format` performs that
-one-time work explicitly. aiTeX validates the engine identity, checksum,
+instead creates `$XDG_CACHE_HOME/aitex/formats/<key>/latex.afmt` (or the
+platform fallback in [DISTRIBUTION.md](DISTRIBUTION.md)) on its first document
+build. `aitex format` performs that one-time work explicitly. aiTeX validates the engine identity, checksum,
 relevant TeX environment, and every kernel/configuration file read while the
 format was built; it regenerates the cache after either aiTeX or TeX changes.
 There is normally no reason to pass `--fmt`.

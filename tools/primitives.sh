@@ -12,6 +12,7 @@
 # appears in none of those and that nobody remembered could still be missed —
 # the number is a floor, not a certificate. `\catcode`\@=11` matters: without
 # it every `\@name` parses as `\@` followed by text and the answers are noise.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST="$ROOT/target/release/aitex"
@@ -33,10 +34,10 @@ sort -u cand.txt -o cand.txt
   while read -r n; do printf '\\message{[%s=\\ifx\\%s\\undefined U\\else D\\fi]}\n' "$n" "$n"; done < cand.txt
   printf '\\end\n'; } > probe.tex
 
-max_print_line=2000 timeout 300 tex -ini -interaction=nonstopmode probe.tex >tex.out 2>&1
+max_print_line=2000 limit 300 tex -ini -interaction=nonstopmode probe.tex >tex.out 2>&1
 grep -oaE '\[[^]=]+=[UD]\]' tex.out | sed 's/[][]//g' | awk -F= '$2=="D"' | cut -d= -f1 | sort -u > tex_prims.txt
 
-AITEX_MAX_COMMANDS=200000000 AITEX_MAX_STEPS=200000000 timeout 300 "$FAST" pass probe.tex --ini >ours.out 2>&1
+AITEX_MAX_COMMANDS=200000000 AITEX_MAX_STEPS=200000000 limit 300 "$FAST" pass probe.tex --ini >ours.out 2>&1
 grep -oaE '\[[^]=]+=[UD]\]' ours.out | sed 's/[][]//g' | awk -F= '$2=="D"' | cut -d= -f1 | sort -u > our_prims.txt
 
 have=$(comm -12 tex_prims.txt our_prims.txt | wc -l)

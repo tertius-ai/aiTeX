@@ -19,6 +19,7 @@
 # sides — see the note in tools/showbox_check.sh.
 #
 #   tools/trip_lists.sh [block]     — all blocks, or just the n'th
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 cd "$(dirname "$0")/.." || exit 2
 ROOT=$(pwd)
@@ -53,9 +54,9 @@ command -v pltotf >/dev/null || { echo "no pltotf(1) — cannot build trip.tfm";
 
 # Ours, the same way.
 export AITEX_MAX_COMMANDS=400000000 AITEX_MAX_STEPS=400000000
-( cd "$TMP" && AITEX_DVI=p1.dvi timeout 600 "$BIN" pass trip.tex --ini --tex82 >/dev/null 2>&1
+( cd "$TMP" && AITEX_DVI=p1.dvi limit 600 "$BIN" pass trip.tex --ini --tex82 >/dev/null 2>&1
   mv trip.fmt ours.fmt 2>/dev/null
-  AITEX_DVI=p2.dvi timeout 600 "$BIN" pass trip.tex --fmt ours.fmt --tex82 >ours.out 2>&1 )
+  AITEX_DVI=p2.dvi limit 600 "$BIN" pass trip.tex --fmt ours.fmt --tex82 >ours.out 2>&1 )
 
 # A `\showlists` block: from the `### vertical mode entered` header down to the
 # `prevdepth` line, which is always the last thing §218 prints.

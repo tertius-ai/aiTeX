@@ -17,6 +17,7 @@
 #
 # The comparison is of glyph *positions*, as in typeset_check.sh: every setchar
 # with the h and v it was drawn at, plus the page count.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST="$ROOT/target/release/aitex"
@@ -326,7 +327,7 @@ for c in $CASES; do
       AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
         AITEX_DVI="${f}_o.dvi" "$FAST" pass "$f.tex" --ini > "$c.ours" 2>&1
     fi
-    ( cd ref && timeout 300 pdftex -ini -etex -interaction=nonstopmode -output-format=dvi "$f.tex" \
+    ( cd ref && limit 300 pdftex -ini -etex -interaction=nonstopmode -output-format=dvi "$f.tex" \
       </dev/null ) > "$c.ref" 2>&1
   done
 

@@ -6,17 +6,32 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+/// How many keyed formats the default cache keeps. Two environments that
+/// resolve TeX differently, or an installed and a development build, each
+/// keep a format instead of rebuilding over each other on every switch.
+const KEPT_FORMAT_SLOTS: usize = 3;
+
 fn format_environment_key() -> String {
     let mut identity = Vec::new();
-    key_field(&mut identity, "format-cache-schema", b"1");
+    key_field(&mut identity, "format-cache-schema", b"2");
     key_field(
         &mut identity,
         "compiler-version",
         env!("CARGO_PKG_VERSION").as_bytes(),
     );
-    if let Some(path) = std::env::var_os("PATH") {
-        key_field(&mut identity, "PATH", &os_str_cache_bytes(&path));
-    }
+    key_field(
+        &mut identity,
+        "engine-format",
+        &aitex_engine::fast::Fast::format_version().to_le_bytes(),
+    );
+    // `PATH` matters only through the `kpsewhich` it selects, which decides
+    // the TeX tree every format dependency is resolved in. Keying on all of
+    // `PATH` rebuilt the format whenever an unrelated directory was added to
+    // it, such as a new terminal, an editor's terminal or a toolchain install.
+    let kpsewhich = executable_on_path("kpsewhich")
+        .map(|path| os_str_cache_bytes(path.as_os_str()))
+        .unwrap_or_default();
+    key_field(&mut identity, "kpsewhich", &kpsewhich);
     for (name, value) in relevant_environment() {
         key_field(&mut identity, &name, &value);
     }
@@ -41,7 +56,7 @@ fn format_lock_path(path: &Path) -> PathBuf {
     ))
 }
 
-fn format_cache_path(arguments: &[String]) -> PathBuf {
+fn format_cache_path(arguments: &[String], environment_key: &str) -> PathBuf {
     let root = arguments
         .iter()
         .position(|argument| argument == "--cache")
@@ -55,7 +70,40 @@ fn format_cache_path(arguments: &[String]) -> PathBuf {
                 input_argument(arguments),
             )
         });
-    root.join("formats/latex.afmt")
+    let slot = environment_key.get(..16).unwrap_or(environment_key);
+    root.join("formats").join(slot).join("latex.afmt")
+}
+
+/// Keep the newest [`KEPT_FORMAT_SLOTS`] keyed formats beside `current`, and
+/// remove the single unkeyed format earlier releases wrote.
+fn prune_format_slots(current: &Path) {
+    let Some(formats) = current.parent().and_then(Path::parent) else {
+        return;
+    };
+    for legacy in ["latex.afmt", "latex.afmt.manifest"] {
+        let _ = std::fs::remove_file(formats.join(legacy));
+    }
+    let Some(current_slot) = current.parent() else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(formats) else {
+        return;
+    };
+    let mut slots: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|slot| slot.as_path() != current_slot && slot.join("latex.afmt").is_file())
+        .filter_map(|slot| {
+            let modified = std::fs::metadata(slot.join("latex.afmt"))
+                .and_then(|metadata| metadata.modified())
+                .ok()?;
+            Some((modified, slot))
+        })
+        .collect();
+    slots.sort_by(|left, right| right.0.cmp(&left.0));
+    for (_, slot) in slots.into_iter().skip(KEPT_FORMAT_SLOTS - 1) {
+        let _ = std::fs::remove_dir_all(slot);
+    }
 }
 
 fn developer_format_candidates(executable: &Path) -> Vec<PathBuf> {
@@ -418,7 +466,8 @@ fn prepare_latex_format(destination: Option<PathBuf>) -> Result<(PathBuf, bool),
     {
         return Ok((path, false));
     }
-    let path = destination.unwrap_or_else(|| format_cache_path(&arguments));
+    let keyed = destination.is_none();
+    let path = destination.unwrap_or_else(|| format_cache_path(&arguments, &environment_key));
     if validate_local_format(&path, &environment_key).is_ok() {
         return Ok((path, false));
     }
@@ -426,6 +475,9 @@ fn prepare_latex_format(destination: Option<PathBuf>) -> Result<(PathBuf, bool),
     let built = build_local_format(&path, &environment_key)?;
     if built {
         cli_phase("Format", "local TeX Live", started.elapsed());
+        if keyed {
+            prune_format_slots(&path);
+        }
     }
     Ok((path, built))
 }
