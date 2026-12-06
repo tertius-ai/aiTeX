@@ -1406,6 +1406,10 @@ mod kpse_metrics_tests {
             std::thread::current().id()
         ));
         std::fs::create_dir_all(&directory).unwrap();
+        // The resolver's answer is canonicalized below, so the expectation
+        // must be too: macOS's temporary directory is under the `/var`
+        // symlink.
+        let directory = std::fs::canonicalize(directory).unwrap();
         let physical = directory.join("figure_lower.pgf");
         std::fs::write(&physical, b"test").unwrap();
         let request = directory.join("FIGURE_LOWER.pgf");
