@@ -22660,8 +22660,21 @@ impl Fast {
         let public = self.interner.borrow_mut().intern("endtemplate");
         let sym = self.primitive_alias.get(&public).copied().unwrap_or(public);
         toks.push(Token::ControlSequence(sym));
+        // §789 inserts the template with a bare `begin_token_list`, not
+        // `back_input`, so nothing compacts the stack first: when the `&` or
+        // `\cr` that ended the entry was itself a backed-up token, its spent
+        // list stays under the template, and §311 counts it. `back_many`
+        // prunes that level, so carry it as the template's `spent_below`, or
+        // an error raised inside the template loses the `...` TeX prints.
+        let spent_backed_up = self.cur.file < 0
+            && self.cur.kind == FrameKind::BackedUp
+            && self.cur.acur >= self.cur.aend
+            && self.cur.pos >= self.cur.end;
         self.pending_macro_kind = FrameKind::Template;
         self.back_many(&toks);
+        if spent_backed_up {
+            self.cur.spent_below = true;
+        }
     }
 
     /// The marker that ends an entry once its `v` template has run.
