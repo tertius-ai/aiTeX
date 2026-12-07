@@ -3,6 +3,7 @@
 # and stock pdfTeX, on both DVI and PDF routes.  This is deliberately a small
 # page body: it isolates page retention, output offsets, xref/page-tree growth,
 # and driver memory from the paragraph benchmark in bench_typeset.sh.
+. "$(dirname "$0")/lib/limit.sh"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,7 +29,7 @@ measure() { # label, directory, command...
   local label=$1 directory=$2
   shift 2
   ( cd "$directory" && /usr/bin/time -f '%U %S %M' -o "$TMP/$label.time" \
-      timeout "${SCALE_TIMEOUT:-600}" "$@" >/dev/null 2>"$TMP/$label.err" )
+      limit "${SCALE_TIMEOUT:-600}" "$@" >/dev/null 2>"$TMP/$label.err" )
 }
 
 measure ours-dvi "$TMP/ours" env \

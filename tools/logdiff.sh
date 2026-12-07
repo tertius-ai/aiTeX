@@ -47,6 +47,7 @@
 # The document may use a class or package sitting beside it, so its whole
 # directory is copied; `\tracingparagraphs` and friends must be turned on in
 # the document itself.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 cd "$(dirname "$0")/.." || exit 2
 ROOT=$(pwd)
@@ -107,15 +108,15 @@ LTX=$(kpsewhich latex.ltx)
 head -n "$(( $(wc -l < "$LTX") - 4 ))" "$LTX" > "$TMP/ours/kernel.tex"
 printf '\\input kernel\n' > "$TMP/ours/mkfmt.tex"
 ( cd "$TMP/ours" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 600 "$BIN" mkfmt.tex --dump fmt.afmt >/dev/null 2>&1 )
+    limit 600 "$BIN" mkfmt.tex --dump fmt.afmt >/dev/null 2>&1 )
 [ -s "$TMP/ours/fmt.afmt" ] || { echo "could not build a format"; exit 1; }
 
 # `-output-format=dvi` so both sides produce the same kind of file.
-( cd "$TMP/ref" && max_print_line=1000 timeout 600 \
+( cd "$TMP/ref" && max_print_line=1000 limit 600 \
     pdflatex -output-format=dvi -interaction=nonstopmode "$JOB.tex" >/dev/null 2>&1 )
 ( cd "$TMP/ours" && max_print_line=1000 AITEX_DVI="$JOB.dvi" \
     AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 600 "$BIN" pass "$JOB.tex" --fmt fmt.afmt "$@" >/dev/null 2>&1 )
+    limit 600 "$BIN" pass "$JOB.tex" --fmt fmt.afmt "$@" >/dev/null 2>&1 )
 
 A=$TMP/ref/$JOB.log
 B=$TMP/ours/$JOB.log

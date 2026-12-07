@@ -33,6 +33,7 @@
 # With no options it reports the error count and the first error in context.
 # The working directory is always printed, so `--keep` is only needed if you
 # want it to survive.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST="$ROOT/target/release/aitex"
@@ -101,7 +102,7 @@ OURS="$BASE/ours"; prepare "$OURS"
 # like lost content.
 START="$(date +%s.%N 2>/dev/null || echo 0)"
 ( cd "$OURS" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$FAST" pass "$root" --fmt fmt.afmt -o "$b-ours.dvi" >/dev/null 2>err.txt )
+    limit 300 "$FAST" pass "$root" --fmt fmt.afmt -o "$b-ours.dvi" >/dev/null 2>err.txt )
 END="$(date +%s.%N 2>/dev/null || echo 0)"
 ELAPSED="$(awk -v a="$START" -v b="$END" 'BEGIN{ d=b-a; if (d<0) d=0; printf "%.2f", d }')"
 if grep -q 'built by a different engine' "$OURS/err.txt" 2>/dev/null; then

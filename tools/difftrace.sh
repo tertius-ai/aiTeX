@@ -17,6 +17,7 @@
 #
 # A predecessor of this existed for the layered engine and was deleted with it
 # (`docs/ARCHITECTURE.md` §8). This is the same idea against `fast.rs`.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST="$ROOT/target/release/aitex"
@@ -47,12 +48,12 @@ cd "$TMP" || exit 1
 # begins where TeX's does.
 printf '\\input kernel\n' > mkfmt.tex
 AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-  timeout 600 "$FAST" mkfmt.tex --dump fmt.afmt >/dev/null 2>&1
+  limit 600 "$FAST" mkfmt.tex --dump fmt.afmt >/dev/null 2>&1
 [ -s fmt.afmt ] || { echo "could not build a format"; exit 1; }
 
 AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
   AITEX_STEP_TRACE="1,18446744073709551615" AITEX_TRACE_CAP="$CAP" \
-  AITEX_DVI=o.dvi timeout 600 "$FAST" pass in.tex --fmt fmt.afmt >ours.raw 2>&1
+  AITEX_DVI=o.dvi limit 600 "$FAST" pass in.tex --fmt fmt.afmt >ours.raw 2>&1
 # Our trace records several kinds (`prim`, `exp`, `num`, `macro`, `delim`);
 # `\tracingmacros` reports exactly the last two — a macro call, undelimited or
 # delimited. The others are primitive dispatch, which TeX does not trace, and
@@ -69,7 +70,7 @@ sed -nE 's/^ *\[[0-9]+\] (macro|delim|toks) \\([^ ]*).*$/\2/p' ours.raw > ours.s
 { printf '\\input kernel\n'
   printf '\\tracingmacros=2 \\tracingonline=0\n'
   cat in.tex; } > ref.tex
-max_print_line=4000 timeout 600 pdftex -ini -etex -interaction=batchmode -output-format=dvi ref.tex </dev/null >/dev/null 2>&1
+max_print_line=4000 limit 600 pdftex -ini -etex -interaction=batchmode -output-format=dvi ref.tex </dev/null >/dev/null 2>&1
 # TeX writes `<cs><parameter text>-><body>`, and both halves of that are
 # easy to under-match. `print_cs` appends a space to a multi-letter name, so a
 # *robust* command's inner control sequence — `\makeatletter␣`, what

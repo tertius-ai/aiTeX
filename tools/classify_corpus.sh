@@ -13,6 +13,7 @@
 # nobody can produce.
 #
 # Writes corpus/meta/clean.txt (one root .tex path per line, repo-relative).
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SPECS="$ROOT/corpus/meta/arxiv_specs.json"
@@ -31,7 +32,7 @@ while IFS=$'\t' read -r id d b; do
   # writes its .aux/.log beside the source, which is fine here because the whole
   # corpus is git-ignored. -interaction=nonstopmode so a broken project fails
   # rather than blocking on the terminal.
-  if ( cd "$d" && timeout 120 pdflatex -output-format=dvi -interaction=nonstopmode \
+  if ( cd "$d" && limit 120 pdflatex -output-format=dvi -interaction=nonstopmode \
         -no-shell-escape -halt-on-error "$b" >/dev/null 2>&1 ) \
      && [ -s "$d/${b%.tex}.dvi" ]; then
     ok=$((ok + 1)); rel=${d#"$ROOT/"}; printf '%s\t%s\n' "$rel" "$b" >> "$OUT"

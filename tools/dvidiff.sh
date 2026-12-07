@@ -30,6 +30,7 @@
 # pdfTeX generated is removed from the copy first: its DVI came from a single
 # pass over a clean directory, so ours has to start from one too, or we compare
 # a second pass against a first.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST="$ROOT/target/release/aitex"
@@ -64,7 +65,7 @@ LTX="$(kpsewhich latex.ltx)"
 head -n "$(( $(wc -l < "$LTX") - 4 ))" "$LTX" > "$TMP/kernel.tex"
 printf '\\input kernel\n' > "$TMP/mkfmt.tex"
 ( cd "$TMP" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$FAST" mkfmt.tex --dump fmt.afmt >/dev/null 2>&1 )
+    limit 300 "$FAST" mkfmt.tex --dump fmt.afmt >/dev/null 2>&1 )
 [ -s "$TMP/fmt.afmt" ] || { echo "could not build a format"; exit 1; }
 
 w="$TMP/w"; mkdir -p "$w"
@@ -81,7 +82,7 @@ rm -f "$w/$b.dvi" "$w"/*.aux "$w"/*.log "$w"/*.toc "$w"/*.lof "$w"/*.lot \
       "$w"/*.out "$w"/*.blg "$w"/*.idx "$w"/*.nav \
       "$w"/*.snm "$w"/*.brf "$w"/*.spl 2>/dev/null
 ( cd "$w" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-    timeout 300 "$FAST" pass "$root" --fmt fmt.afmt -o "$b-ours.dvi" >/dev/null 2>err.txt )
+    limit 300 "$FAST" pass "$root" --fmt fmt.afmt -o "$b-ours.dvi" >/dev/null 2>err.txt )
 if grep -q 'built by a different engine' "$w/err.txt" 2>/dev/null; then
   echo "the format no longer loads — the binary changed. Rebuild and re-run."; exit 2
 fi

@@ -114,7 +114,19 @@ fn discard_watch_output(path: &str) {
     let _ = std::fs::remove_file(watch_staging_path(std::path::Path::new(path)));
 }
 
+/// Whether the current run has written its DVI or PDF output. A failed run
+/// reads it to tell the user whether the file on disk came from that run.
+static OUTPUT_PUBLISHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn publish_output_artifact(path: &str, bytes: &[u8]) -> std::io::Result<()> {
+    let result = write_output_artifact(path, bytes);
+    if result.is_ok() && !is_output_sink(path) {
+        OUTPUT_PUBLISHED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    result
+}
+
+fn write_output_artifact(path: &str, bytes: &[u8]) -> std::io::Result<()> {
     if !filesystem_watch_mode() || is_output_sink(path) {
         return std::fs::write(path, bytes);
     }

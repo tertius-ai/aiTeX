@@ -2845,6 +2845,10 @@ mod fix_tests {
                 .as_nanos()
         ));
         std::fs::create_dir_all(&root).unwrap();
+        // The CLI's project root is the parent of the canonicalized input, and
+        // `model_plan` relies on that; macOS's temporary directory is under
+        // the `/var` symlink.
+        let root = std::fs::canonicalize(root).unwrap();
         std::fs::write(root.join("main.tex"), b"before\\widgitize{x}").unwrap();
         let answer = aitex_harness::ModelAnswer {
             cause: "typo".into(),
@@ -2935,6 +2939,9 @@ mod fix_tests {
         ));
         let root = temporary.join("project/nested");
         std::fs::create_dir_all(&root).unwrap();
+        // `pwd` prints the real directory; macOS's temporary directory is
+        // under the `/var` symlink.
+        let root = std::fs::canonicalize(root).unwrap();
         std::fs::write(root.join("main.tex"), b"source").unwrap();
         let observed = temporary.join("observed");
         let executable = temporary.join("fake-aitex");

@@ -587,7 +587,18 @@ fn literal_unresolved_definition_exists(
 
 fn project_relative_path(root: &Path, path: &Path) -> Option<PathBuf> {
     if path.is_absolute() {
-        return path.strip_prefix(root).ok().map(Path::to_path_buf);
+        if let Ok(relative) = path.strip_prefix(root) {
+            return Some(relative.to_path_buf());
+        }
+        // The CLI canonicalizes the project root, but the engine names a file
+        // as it was opened. Through a symlink — macOS's `/var`, or a
+        // `~/Dropbox` that points into `~/Library/CloudStorage` — the two
+        // spellings differ and no diagnostic in the project was enriched.
+        // Compare real locations instead; that admits only files that really
+        // are inside the project.
+        let real = std::fs::canonicalize(path).ok()?;
+        let real_root = std::fs::canonicalize(root).ok()?;
+        return real.strip_prefix(real_root).ok().map(Path::to_path_buf);
     }
     (!path
         .components()
@@ -1420,8 +1431,42 @@ mod tests {
     use super::{
         RepairWorkspace, ValidationArtifact, ValidationLimits, artifact_size, enforce_tree_limits,
         enrich_diagnostic_origin, fallback_message_location, first_workspace_diagnostic,
-        literal_unresolved_definitions, safe_relative,
+        literal_unresolved_definitions, project_relative_path, safe_relative,
     };
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_named_through_a_symlink_is_still_in_its_project() {
+        let base = std::env::temp_dir().join(format!(
+            "aitex-symlinked-project-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let real = base.join("real");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(real.join("main.tex"), "x").unwrap();
+        std::fs::write(outside.join("secret.tex"), "x").unwrap();
+        let link = base.join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let root = std::fs::canonicalize(&real).unwrap();
+
+        assert_eq!(
+            project_relative_path(&root, &link.join("main.tex")),
+            Some(std::path::PathBuf::from("main.tex"))
+        );
+        // A real location outside the project stays outside, whatever the
+        // spelling.
+        std::os::unix::fs::symlink(&outside, real.join("escape")).unwrap();
+        let escaping = link.join("escape/secret.tex");
+        assert_eq!(project_relative_path(&root, &escaping), None);
+        assert_eq!(
+            project_relative_path(&root, &outside.join("secret.tex")),
+            None
+        );
+        let _ = std::fs::remove_dir_all(base);
+    }
     use std::path::Path;
 
     #[test]

@@ -231,8 +231,8 @@ def main() -> int:
             pdf = project / "main.pdf"
             if not pdf.is_file() or not pdf.read_bytes().startswith(b"%PDF-"):
                 raise SystemExit("bundle smoke build did not produce a PDF")
-            formats = list((Path(temporary) / "cache" / "aitex" / "formats").glob("*"))
-            if not any(path.name == "latex.afmt" for path in formats):
+            formats = list((Path(temporary) / "cache" / "aitex" / "formats").glob("*/latex.afmt"))
+            if not formats:
                 raise SystemExit("bundle smoke build did not create its local format cache")
 
     print(

@@ -11,6 +11,7 @@
 # and `\newattribute`/`\now@and@everyjob` live in a LuaTeX-only branch that pdfTeX
 # skips too. Those are *correct* absences, and asking pdfTeX is how we tell them
 # apart from work we skipped.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST="$ROOT/target/release/aitex"
@@ -54,7 +55,7 @@ cat > "$TMP/drv.tex" <<'EOF'
 \input body
 \end
 EOF
-( cd "$TMP" && timeout 300 pdftex -ini -etex -interaction=nonstopmode drv.tex </dev/null >/dev/null 2>&1 )
+( cd "$TMP" && limit 300 pdftex -ini -etex -interaction=nonstopmode drv.tex </dev/null >/dev/null 2>&1 )
 tr -d '\n' < "$TMP/drv.log" | grep -aoE '<<[a-zA-Z@]+=(DEF|undef)>>' |
   sed -E 's/<<([a-zA-Z@]+)=(DEF|undef)>>/\1 \2/' | sort > "$TMP/pdftex.txt"
 

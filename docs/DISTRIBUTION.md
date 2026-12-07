@@ -33,14 +33,18 @@ exact graphics boundary.
 ## Local format lifecycle
 
 On the first normal document build, aiTeX loads the installed `latex.ltx` in
-its native `--ini` mode and atomically publishes a format plus manifest under:
+its native `--ini` mode and atomically publishes a format plus manifest under
+`formats/<key>/latex.afmt` in:
 
-- `$XDG_CACHE_HOME/aitex/formats/latex.afmt`, when `XDG_CACHE_HOME` is an
-  absolute path;
-- `~/.cache/aitex/formats/latex.afmt` on Linux/Unix;
-- `~/Library/Caches/aiTeX/formats/latex.afmt` on macOS; or
-- `.aitex-cache/formats/latex.afmt` beside the input when no home directory is
-  available.
+- `$XDG_CACHE_HOME/aitex`, when `XDG_CACHE_HOME` is an absolute path;
+- `~/.cache/aitex` on Linux/Unix;
+- `~/Library/Caches/aiTeX` on macOS; or
+- `.aitex-cache` beside the input when no home directory is available.
+
+`<key>` identifies the aiTeX build and the TeX environment: the `kpsewhich`
+found on `PATH` and the TeX search variables, but not the rest of `PATH`. The
+three most recently built keys are kept, so switching between two terminals
+or between an installed and a development build does not rebuild the format.
 
 `--cache PATH` also places the format under `PATH/formats`. `--no-cache`
 disables document/output snapshot reuse, not this required derived LaTeX state.
@@ -49,7 +53,7 @@ Use `aitex format` to prewarm the standard location, or
 and `AITEX_FORMAT=PATH` remain explicit, unmanaged overrides.
 
 The manifest records the format checksum, exact engine-format identity,
-relevant TeX search environment, and every stable TeX file read while loading
+`kpsewhich` and TeX search environment, and every stable TeX file read while loading
 the kernel. aiTeX automatically regenerates the format after an engine change,
 a TeX Live/MacTeX update, a changed input, or corruption. A lock and atomic
 rename make concurrent first invocations safe. Some MacTeX installations

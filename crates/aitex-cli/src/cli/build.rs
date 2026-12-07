@@ -14,6 +14,8 @@ struct BuildToolState {
 struct BuildObservation {
     dependencies: Vec<CacheDependency>,
     written_files: Vec<String>,
+    /// Errors in the pass or tool that failed the build; zero on success.
+    errors: u64,
 }
 
 impl BuildObservation {
@@ -69,6 +71,16 @@ struct BuildTool {
 struct BuildFailure {
     report: aitex_core::Report,
     transcript_paths: Vec<std::path::PathBuf>,
+}
+
+impl BuildFailure {
+    fn error_count(&self) -> u64 {
+        self.report
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.severity == aitex_core::Severity::Error)
+            .count() as u64
+    }
 }
 
 /// Resolve the project boundary once and feed every CLI path through the same
@@ -725,10 +737,9 @@ fn run_build_tool(
 fn tex_build_failure(
     job_name: &str,
     input: &str,
-    outcome: RunOutcome,
+    mut diagnostics: Vec<aitex_core::Diagnostic>,
     pass: usize,
 ) -> BuildFailure {
-    let mut diagnostics = outcome.diagnostics;
     if diagnostics.is_empty() {
         diagnostics.push(
             aitex_core::Diagnostic::new(
@@ -882,6 +893,18 @@ fn run_native_build_inner(observe: bool) -> (Option<BuildFailure>, BuildObservat
         .map(std::path::PathBuf::from);
     let mut tools = BuildToolState::default();
     let mut observation = BuildObservation::default();
+    // Any pass may write the output before a later one fails; the failure
+    // line has to say so, because the file on disk is then this build's.
+    let mut wrote_output = false;
+    let summary = |errors: u64, wrote_output: bool| {
+        let output = output.as_deref();
+        let left = if wrote_output {
+            FailedOutput::Written
+        } else {
+            FailedOutput::unwritten(output.unwrap_or_default(), None)
+        };
+        failure_summary(errors, output, left)
+    };
     if observe {
         observation.written_files.push(format!("{job_name}.log"));
     }
@@ -890,19 +913,28 @@ fn run_native_build_inner(observe: bool) -> (Option<BuildFailure>, BuildObservat
         EXIT_CODE.store(0, std::sync::atomic::Ordering::Relaxed);
         cli_detail!("aitex build: TeX pass {pass}/{MAX_BUILD_PASSES}");
         let outcome = run();
+        wrote_output |= OUTPUT_PUBLISHED.load(std::sync::atomic::Ordering::Relaxed);
         if observe {
             observation.record_outcome(&outcome);
         }
         if EXIT_CODE.load(std::sync::atomic::Ordering::Relaxed) != 0 {
-            cli_fail_complete(&front_door, started.elapsed());
-            return (
-                Some(tex_build_failure(&job_name, input, outcome, pass)),
-                observation.finish(),
+            let failure = tex_build_failure(&job_name, input, outcome.diagnostics, pass);
+            observation.errors = outcome.errors.max(failure.error_count());
+            cli_fail_complete(
+                &front_door,
+                started.elapsed(),
+                &summary(observation.errors, wrote_output),
             );
+            return (Some(failure), observation.finish());
         }
         if let Some(failure) = tex_log_failure(&job_name, input, pass) {
             EXIT_CODE.store(1, std::sync::atomic::Ordering::Relaxed);
-            cli_fail_complete(&front_door, started.elapsed());
+            observation.errors = failure.error_count();
+            cli_fail_complete(
+                &front_door,
+                started.elapsed(),
+                &summary(observation.errors, wrote_output),
+            );
             return (Some(failure), observation.finish());
         }
 
@@ -932,7 +964,12 @@ fn run_native_build_inner(observe: bool) -> (Option<BuildFailure>, BuildObservat
                         }
                     }
                     EXIT_CODE.store(1, std::sync::atomic::Ordering::Relaxed);
-                    cli_fail_complete(&front_door, started.elapsed());
+                    observation.errors = failure.error_count();
+                    cli_fail_complete(
+                        &front_door,
+                        started.elapsed(),
+                        &summary(observation.errors, wrote_output),
+                    );
                     return (Some(failure), observation.finish());
                 }
             }
@@ -950,7 +987,8 @@ fn run_native_build_inner(observe: bool) -> (Option<BuildFailure>, BuildObservat
         format_args!("inputs did not stabilize after {MAX_BUILD_PASSES} TeX passes"),
     );
     EXIT_CODE.store(1, std::sync::atomic::Ordering::Relaxed);
-    cli_fail_complete(&front_door, started.elapsed());
+    observation.errors = 1;
+    cli_fail_complete(&front_door, started.elapsed(), &summary(1, wrote_output));
     (
         Some(BuildFailure {
             report: aitex_core::Report {

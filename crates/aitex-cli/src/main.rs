@@ -998,6 +998,39 @@ mod tests {
         );
     }
 
+    #[test]
+    fn local_formats_are_keyed_and_pruned_to_the_newest_slots() {
+        let arguments = vec!["--cache".to_string(), "/home/me/cache".to_string()];
+        assert_eq!(
+            super::format_cache_path(&arguments, "0123456789abcdef0123"),
+            std::path::PathBuf::from("/home/me/cache/formats/0123456789abcdef/latex.afmt")
+        );
+
+        let formats = std::env::temp_dir().join(format!(
+            "aitex-format-slots-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&formats);
+        let base = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        for (age, slot) in ["newest", "middle", "oldest", "current"].iter().enumerate() {
+            std::fs::create_dir_all(formats.join(slot)).unwrap();
+            let file = std::fs::File::create(formats.join(slot).join("latex.afmt")).unwrap();
+            file.set_modified(base - std::time::Duration::from_secs(age as u64 * 60))
+                .unwrap();
+        }
+        std::fs::write(formats.join("latex.afmt"), b"legacy").unwrap();
+
+        super::prune_format_slots(&formats.join("current/latex.afmt"));
+        let mut kept: Vec<_> = std::fs::read_dir(&formats)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        kept.sort();
+        assert_eq!(kept, ["current", "middle", "newest"]);
+        std::fs::remove_dir_all(formats).unwrap();
+    }
+
     fn png_with_phys(width: u32, height: u32, x_ppm: u32, y_ppm: u32) -> Vec<u8> {
         let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
         let mut chunk = |kind: &[u8; 4], data: &[u8]| {
@@ -1263,6 +1296,11 @@ mod tests {
         assert!(source.contains(".pdf.aitex.\\Gin@page.\\Gin@pagebox.xbb"));
         assert!(source.contains(".ai.aitex.\\Gin@page.\\Gin@pagebox.xbb"));
         assert!(source.contains("\\def\\aitex@draftsafe@Gread##1##2"));
+        // dvipdfmx.def's include macro changed arity between releases; a
+        // wrapper with parameters swallows the token after a graphic, which
+        // in a tabular cell is the `&`.
+        assert!(source.contains("\\def\\Ginclude@dvipdfmx{"));
+        assert!(!source.contains("\\def\\Ginclude@dvipdfmx##"));
         assert!(source.contains(concat!(
             "\\def\\aitex@pdf@begin{",
             "\\ifaitex@pdfbegun\\else",

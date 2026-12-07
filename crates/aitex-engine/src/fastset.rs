@@ -1720,7 +1720,13 @@ impl Typeset {
             // `\par` — which LaTeX's `\par` discards in inner mode — and read
             // the same `\unvbox` again, for ever. A float followed by a display
             // hung outright; 2608.17233v1 shipped 1 page of 8.
-            None if self.output_active => (Mode::Vertical, true),
+            //
+            // Firing the routine now sets `self.mode` to vertical itself, so
+            // it is read here: a paragraph the routine starts is `hmode`,
+            // positive, as §1091 makes every paragraph. Reporting internal
+            // vertical mode regardless sent the paragraph's first letter back
+            // to start the paragraph it was already in, for ever.
+            None if self.output_active => (self.mode, self.mode == Mode::Vertical),
             None => (self.mode, false),
         }
     }
@@ -2933,8 +2939,15 @@ impl Typeset {
             // there, which cost a page its `\parskip` stretch — 42pt of it in
             // trip.tex, where the difference showed up as a page total of
             // `plus 85.0` against TeX's `plus 127.0`.
-            self.vlist
-                .push(Node::Glue(parskip.sub(crate::node::glue_sub::PAR_SKIP)));
+            //
+            // An output routine is not outer: §1025 made it `-vmode`, so the
+            // second half decides again. While it runs, `vlist` holds only the
+            // material the routine has built (§1026 splices it in front of
+            // the waiting contributions afterwards).
+            if !self.output_active || !self.vlist.is_empty() {
+                self.vlist
+                    .push(Node::Glue(parskip.sub(crate::node::glue_sub::PAR_SKIP)));
+            }
             self.mode = Mode::Horizontal;
         }
         if indent {

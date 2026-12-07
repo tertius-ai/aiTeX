@@ -441,7 +441,7 @@ fn run_lint() {
     }
     if deny && !findings.is_empty() {
         EXIT_CODE.store(1, std::sync::atomic::Ordering::Relaxed);
-        cli_fail(started.elapsed());
+        cli_fail(started.elapsed(), "");
     } else {
         cli_finish(output.as_deref(), started.elapsed(), false);
     }

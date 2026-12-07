@@ -115,6 +115,9 @@ enum Prim {
     Edef,
     Let,
     FutureLet, // \futurelet\cs<t1><t2> — \let\cs=t2, then re-read t1 t2
+    /// pdfTeX's `\partokenname<cs>`: rename the token TeX inserts to end a
+    /// paragraph. Always global.
+    ParTokenName,
     /// `\afterassignment<token>` — hold `token` back, re-insert it once the *next*
     /// assignment has finished (`tex.web` §1269). LaTeX's `\protected@edef` is
     /// `\afterassignment\restore@protect \edef`, so without this every
@@ -755,6 +758,7 @@ impl Prim {
                 | Prim::Xdef
                 | Prim::Let
                 | Prim::FutureLet
+                | Prim::ParTokenName
                 | Prim::Chardef
                 | Prim::Mathchardef
                 | Prim::CountDef
@@ -4133,10 +4137,16 @@ pub struct Fast {
     /// enabled; hashing and probing the literal name millions of times made a
     /// disabled diagnostic visible in the long-document profile.
     sym_tracingmacros: Symbol,
-    /// Token-identity checks and inserted recovery tokens use these on the
-    /// expansion path.  They are as fixed as primitive names, so do not hash
-    /// their spelling for every macro argument or `\noexpand`.
-    sym_par: Symbol,
+    /// TeX's `par_token`: what a blank line, §1094's vertical command in
+    /// horizontal mode and the recovery paths insert to end a paragraph, and
+    /// what §392 refuses in a non-`\long` argument. `\par` unless pdfTeX's
+    /// `\partokenname` renamed it, which it does globally; a token rather than
+    /// a symbol because an active character may be named.
+    par_token: Token,
+    /// Cached because every closing brace of a vertical box asks it.
+    sym_partokencontext: Symbol,
+    /// Token-identity checks use this on the expansion path. It is as fixed as
+    /// a primitive name, so do not hash its spelling for every `\noexpand`.
     sym_relax: Symbol,
     /// One-token pushback slot. Scanning a number, a keyword or a unit reads one
     /// token too many and puts it straight back, so `back()` is on the hot path;
@@ -4565,7 +4575,8 @@ impl Fast {
             sym_escapechar: Symbol(0),
             sym_endlinechar: Symbol(0),
             sym_tracingmacros: Symbol(0),
-            sym_par: Symbol(0),
+            par_token: Token::ControlSequence(Symbol(0)),
+            sym_partokencontext: Symbol(0),
             sym_relax: Symbol(0),
             peek: None,
             peek_kind: FrameKind::Other,
@@ -4622,7 +4633,8 @@ impl Fast {
         f.sym_escapechar = f.interner.borrow_mut().intern("escapechar");
         f.sym_endlinechar = f.interner.borrow_mut().intern("endlinechar");
         f.sym_tracingmacros = f.interner.borrow_mut().intern("tracingmacros");
-        f.sym_par = f.interner.borrow_mut().intern("par");
+        f.par_token = Token::ControlSequence(f.interner.borrow_mut().intern("par"));
+        f.sym_partokencontext = f.interner.borrow_mut().intern("partokencontext");
         f.sym_relax = f.interner.borrow_mut().intern("relax");
         f.clock_syms =
             ["time", "day", "month", "year"].map(|name| f.interner.borrow_mut().intern(name));
@@ -6227,6 +6239,15 @@ impl Fast {
             });
         }
         Ok(rest)
+    }
+
+    /// The engine layout a format must have been dumped by. Hosts that keep
+    /// several formats use it to give each engine build a slot of its own.
+    pub fn format_version() -> u32 {
+        // Through a static, so the hash is evaluated once, here, under the
+        // `long_running_const_eval` allowance and not again in each caller.
+        static VERSION: u32 = FORMAT_VERSION;
+        VERSION
     }
 
     /// Check that a format was produced by this exact engine build without
@@ -7844,10 +7865,10 @@ impl Fast {
         if self.semi_simple_at.last() == Some(&self.group_depth) {
             self.semi_simple_at.pop();
         }
-        self.end_group_inner()
+        self.end_group_inner(offending)
     }
 
-    fn end_group_inner(&mut self) {
+    fn end_group_inner(&mut self, brace: Token) {
         if self.group_depth == 0 {
             // §1069's `bottom_level` case of `handle_right_brace`. We returned
             // in silence; TeX says so and keeps going, which is why the help
@@ -7857,6 +7878,26 @@ impl Fast {
                 alloc::string::String::from("Too many }'s"),
                 &alloc::format!("at step {}", self.steps),
             );
+            return;
+        }
+        // pdfTeX's `\partokencontext`, ahead of everything a closing group
+        // does: the brace is read again once the inserted token has ended the
+        // paragraph. A box group with a paragraph still open is a vertical
+        // one, since an `\hbox` would be restricted horizontal mode.
+        let depth = Some(&self.group_depth);
+        let context_level = if (self.output_active && self.output_group_at == self.group_depth)
+            || self.insert_group_at.last() == depth
+            || self.noalign_group_at.last() == depth
+        {
+            Some(2)
+        } else if self.box_group_at.last() == depth {
+            Some(1)
+        } else {
+            None
+        };
+        if let Some(level) = context_level
+            && self.par_token_at_group_end(level, brace)
+        {
             return;
         }
         // Close the box *before* unwinding the save stack: the box is packed with
@@ -9117,6 +9158,11 @@ impl Fast {
             // from the top of a page or a split remainder. Its two consumer
             // primitives are registered below.
             "savingvdiscards",
+            // pdfTeX 1.40.24: which group ends insert the par token rather
+            // than ending a paragraph directly. LaTeX sets it to 2 when it is
+            // defined, and microtype assigns it while measuring protrusion.
+            // Read in `par_token_at_group_end`.
+            "partokencontext",
             // e-TeX exposes the current interaction level as an assignable
             // integer. aiTeX's host remains non-interactive, but preserving
             // this state is observable and is used by documents which
@@ -9382,6 +9428,7 @@ impl Fast {
             ("indent", Prim::Indent),
             ("quitvmode", Prim::QuitVmode),
             ("pdfprimitive", Prim::PdfPrimitive),
+            ("partokenname", Prim::ParTokenName),
             ("parshape", Prim::ParShape),
             ("accent", Prim::Accent),
             ("over", Prim::Over),
@@ -10676,6 +10723,7 @@ impl Fast {
             tk.set_line(fs.line);
             tk.set_endlinechar(self.endlinechar);
             tk.set_line_endchar(fs.line_endchar);
+            tk.set_par_token(self.par_token);
             let t = tk.next_token();
             (
                 t,
@@ -17635,7 +17683,7 @@ impl Fast {
             .map(|(sym, _)| self.esc_name(sym))
             .unwrap_or_default();
         self.back(offender);
-        self.back_inserted(Token::ControlSequence(self.sym_par));
+        self.back_inserted(self.par_token);
         self.messages
             .push(alloc::string::String::from("Runaway argument?"));
         if !absorbed.is_empty() {
@@ -18072,8 +18120,7 @@ impl Fast {
     /// perfectly ordinary one-token argument, even though expanding it later
     /// would end a paragraph.
     fn is_par_token(&self, t: Token) -> bool {
-        let Some(sym) = t.as_cs() else { return false };
-        sym == self.sym_par
+        t == self.par_token
     }
 
     fn read_delimited(&mut self, delims: &[Token]) -> Option<u32> {
@@ -18235,7 +18282,7 @@ impl Fast {
                     .map(|(sym, _)| self.esc_name(sym))
                     .unwrap_or_default();
                 self.back(t);
-                self.back_inserted(Token::ControlSequence(self.sym_par));
+                self.back_inserted(self.par_token);
                 self.report(
                     ErrorKind::ArgumentExtraRight,
                     alloc::format!("Argument of {name} has an extra }}"),
@@ -19279,7 +19326,7 @@ impl Fast {
             // paragraph internally, which skipped both.
             if self.ts.mode_test().0 == crate::fastset::Mode::Horizontal {
                 self.back(t);
-                self.back_inserted(Token::ControlSequence(self.sym_par));
+                self.back_inserted(self.par_token);
                 return true;
             }
             return false;
@@ -19294,6 +19341,34 @@ impl Fast {
             return true;
         }
         self.off_save(t)
+    }
+
+    /// pdfTeX's `\partokencontext`. Where TeX ends a paragraph still open as
+    /// one of these groups closes by calling `end_graf` directly, a context of
+    /// at least `level` instead puts the closing token back and inserts the
+    /// par token in front of it, so the paragraph ends the way a document's
+    /// own `\par` ends it and the group then closes in vertical mode. Level 1
+    /// is `\vbox`, `\vtop` and `\vcenter`; level 2 adds `\insert`,
+    /// `\vadjust`, `\output`, `\noalign` and `\valign` entries.
+    ///
+    /// Returns true when it inserted, in which case the caller must not go on
+    /// to close the group.
+    fn par_token_at_group_end(&mut self, level: i64, closing: Token) -> bool {
+        let restricted = self
+            .ts
+            .open
+            .last()
+            .is_some_and(|b| b.kind == crate::node::BoxKind::Horizontal);
+        if !self.typesetting
+            || restricted
+            || self.ts.mode_test().0 != crate::fastset::Mode::Horizontal
+            || self.named_of_sym(self.sym_partokencontext) < level
+        {
+            return false;
+        }
+        self.back(closing);
+        self.back_inserted(self.par_token);
+        true
     }
 
     fn shorthand_name(&mut self) -> Option<Symbol> {
@@ -22585,12 +22660,25 @@ impl Fast {
         let public = self.interner.borrow_mut().intern("endtemplate");
         let sym = self.primitive_alias.get(&public).copied().unwrap_or(public);
         toks.push(Token::ControlSequence(sym));
+        // §789 inserts the template with a bare `begin_token_list`, not
+        // `back_input`, so nothing compacts the stack first: when the `&` or
+        // `\cr` that ended the entry was itself a backed-up token, its spent
+        // list stays under the template, and §311 counts it. `back_many`
+        // prunes that level, so carry it as the template's `spent_below`, or
+        // an error raised inside the template loses the `...` TeX prints.
+        let spent_backed_up = self.cur.file < 0
+            && self.cur.kind == FrameKind::BackedUp
+            && self.cur.acur >= self.cur.aend
+            && self.cur.pos >= self.cur.end;
         self.pending_macro_kind = FrameKind::Template;
         self.back_many(&toks);
+        if spent_backed_up {
+            self.cur.spent_below = true;
+        }
     }
 
     /// The marker that ends an entry once its `v` template has run.
-    fn do_endtemplate(&mut self) {
+    fn do_endtemplate(&mut self, endv: Token) {
         if self.dbg_align && self.dbg_align_log.len() < self.dbg_trace_cap {
             self.dbg_align_log.push(alloc::format!(
                 "do_endtemplate @{} col={:?} state={}",
@@ -22600,6 +22688,17 @@ impl Fast {
             ));
         }
         if self.cell_group_at.last() != Some(&self.group_depth) {
+            return;
+        }
+        // `\partokencontext` 2 also ends a paragraph open in a `\valign`
+        // entry with the par token, before §792 or §791 look at the entry.
+        // An entry continued by `\span` keeps its paragraph (see below).
+        if self
+            .aligns
+            .last()
+            .is_some_and(|a| a.vertical && !a.span_pending)
+            && self.par_token_at_group_end(2, endv)
+        {
             return;
         }
         // §792: a tab past the last column of the preamble ends the *row*
@@ -24597,6 +24696,7 @@ impl Fast {
         let chars: Vec<char> = src.chars().collect();
         let mut tk = Tokenizer::new(&chars, &self.catcodes, &self.interner);
         tk.set_endlinechar(self.endlinechar);
+        tk.set_par_token(self.par_token);
         let mut out = Vec::new();
         loop {
             let before = tk.consumed();
@@ -25508,6 +25608,20 @@ impl Fast {
             match self.get_next() {
                 Some(x) if x.is_space() => continue,
                 Some(x) => return self.definable_sym(x),
+                None => return None,
+            }
+        }
+    }
+
+    /// `get_r_token` for a primitive that keeps the token rather than defining
+    /// it: `\partokenname` inserts what it names, so an active character has
+    /// to stay a character token.
+    fn get_r_token_raw(&mut self) -> Option<Token> {
+        loop {
+            match self.get_next() {
+                Some(x) if x.is_space() => continue,
+                Some(x) if x.as_cs().is_some() || x.is_active() => return Some(x),
+                Some(x) => return self.definable_sym(x).map(Token::ControlSequence),
                 None => return None,
             }
         }
@@ -26556,6 +26670,12 @@ impl Fast {
                 Cmd::Prim(Prim::Edef) => self.do_edef(),
                 Cmd::Prim(Prim::Let) => self.do_let(),
                 Cmd::Prim(Prim::FutureLet) => self.do_futurelet(),
+                Cmd::Prim(Prim::ParTokenName) => {
+                    // `get_r_token`, so an active character may be named too.
+                    if let Some(t) = self.get_r_token_raw() {
+                        self.par_token = t;
+                    }
+                }
                 // The token is read *unexpanded* (TeX's `get_token`): `\afterassignment`
                 // stashes a token, it does not evaluate one.
                 Cmd::Prim(Prim::AfterAssignment) => self.after_token = self.get_next(),
@@ -28619,7 +28739,7 @@ impl Fast {
                         self.align_error(t);
                     }
                 }
-                Cmd::Prim(Prim::EndTemplate | Prim::EndV) => self.do_endtemplate(),
+                Cmd::Prim(Prim::EndTemplate | Prim::EndV) => self.do_endtemplate(t),
                 // `\omit` and `\noalign` are consumed where they are looked
                 // for; reaching the main loop means they were misplaced.
                 // §1129: reaching `main_control` at all means the alignment

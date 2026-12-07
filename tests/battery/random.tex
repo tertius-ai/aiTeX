@@ -52,5 +52,8 @@
 \M{has-resettimer=\ifdefined\pdfresettimer y\else n\fi}
 \M{has-shellescape=\ifdefined\pdfshellescape y\else n\fi}
 \M{version=\the\pdftexversion}
-\M{revision=\pdftexrevision}
+% aiTeX reports the pdfTeX revision it is modelled on, while the reference is
+% whatever pdfTeX the host has, so compare a floor rather than the number:
+% 1.40.24, the revision that added \partokenname and \partokencontext.
+\M{revision-24-or-later=\ifnum\pdftexrevision>23 y\else n\fi}
 \bye

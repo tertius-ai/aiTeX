@@ -1,0 +1,29 @@
+% A paragraph started inside an output routine.
+%
+% §1025 runs `\output` in internal vertical mode, and §1091 makes any
+% paragraph begun there ordinary `hmode`, not inner. We reported internal
+% vertical mode for the whole routine, so the paragraph's first letter was sent
+% back to start the paragraph it had already started, for ever: any `\output`
+% that typeset text hung until the command budget ran out.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\font\rip=cmr10 \rip
+\hsize=100pt \vsize=200pt \parindent=5pt \parskip=2pt \baselineskip=12pt
+\lineskip=1pt \lineskiplimit=0pt \tolerance=10000
+\def\mode{\ifvmode V\fi\ifhmode H\fi\ifinner I\fi}
+
+\output={\global\setbox1\box255 \global\deadcycles=0
+  \message{<in=\mode>}%
+  B\message{<after-letter=\mode>}%
+  \par
+  \message{<after-par=\mode,\the\prevgraf>}%
+  \setbox2\lastbox
+  \message{<line=\the\ht2,\the\wd2>}%
+  \message{<skip=\the\lastskip>}%
+  C D\par
+  \message{<second=\the\prevgraf>}}
+\hbox{}\penalty-10000
+\message{<after-output=\mode>}
+\message{<page-total=\the\pagetotal>}
+
+\output={\global\setbox1\box255 \global\deadcycles=0 }
+\end

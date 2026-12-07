@@ -32,6 +32,7 @@
 #
 # Exit 0 means done. Any other exit means there is work left, and the output
 # says which gate failed.
+. "$(dirname "$0")/lib/limit.sh"
 set -u
 export PYTHONDONTWRITEBYTECODE=1
 cd "$(dirname "$0")/.." || exit 2
@@ -145,24 +146,24 @@ mkdir -p "$TMP/build" && cp tests/build/*.tex tests/build/*.bib "$TMP/build/"
 # semantic fixed point: its cached side-artifact manifest identifies the IDX,
 # and the AUX identifies the bibliography inputs.
 (cd "$TMP/build" && FORCE_SOURCE_DATE=1 SOURCE_DATE_EPOCH=1788292800 \
-  timeout 120 "$BIN" pass main.tex --cache "$TMP/build/cache-home/aitex" \
+  limit 120 "$BIN" pass main.tex --cache "$TMP/build/cache-home/aitex" \
   --no-banner >/dev/null 2>&1)
 BUILD_PREP_ONE=$?
 (cd "$TMP/build" && FORCE_SOURCE_DATE=1 SOURCE_DATE_EPOCH=1788292800 \
-  timeout 120 "$BIN" pass main.tex --cache "$TMP/build/cache-home/aitex" \
+  limit 120 "$BIN" pass main.tex --cache "$TMP/build/cache-home/aitex" \
   --no-banner >/dev/null 2>&1)
 BUILD_PREP_TWO=$?
 BUILD_OUTPUT=$(cd "$TMP/build" && FORCE_SOURCE_DATE=1 SOURCE_DATE_EPOCH=1788292800 \
-  XDG_CACHE_HOME="$TMP/build/cache-home" timeout 120 "$BIN" main.tex --no-banner 2>&1)
+  XDG_CACHE_HOME="$TMP/build/cache-home" limit 120 "$BIN" main.tex --no-banner 2>&1)
 BUILD_STATUS=$?
 BUILD_SECOND=$(cd "$TMP/build" && FORCE_SOURCE_DATE=1 SOURCE_DATE_EPOCH=1788292800 \
-  XDG_CACHE_HOME="$TMP/build/cache-home" timeout 120 "$BIN" main.tex --no-banner 2>&1)
+  XDG_CACHE_HOME="$TMP/build/cache-home" limit 120 "$BIN" main.tex --no-banner 2>&1)
 BUILD_SECOND_STATUS=$?
 BIBER_OUTPUT=$(cd "$TMP/build" && FORCE_SOURCE_DATE=1 SOURCE_DATE_EPOCH=1788292800 \
-  timeout 120 "$BIN" build biber.tex --no-banner 2>&1)
+  limit 120 "$BIN" build biber.tex --no-banner 2>&1)
 BIBER_STATUS=$?
 GLOSSARY_OUTPUT=$(cd "$TMP/build" && FORCE_SOURCE_DATE=1 SOURCE_DATE_EPOCH=1788292800 \
-  timeout 120 "$BIN" build glossary.tex --no-banner 2>&1)
+  limit 120 "$BIN" build glossary.tex --no-banner 2>&1)
 GLOSSARY_STATUS=$?
 if [ "$BUILD_PREP_ONE" -eq 0 ] && [ "$BUILD_PREP_TWO" -eq 0 ] &&
    [ "$BUILD_STATUS" -eq 0 ] && [ "$BUILD_SECOND_STATUS" -eq 0 ] &&
@@ -196,7 +197,7 @@ mkdir -p "$TMP/build-hot-format" &&
   cp tests/build/main.tex tests/build/refs.bib "$TMP/build-hot-format/"
 HOT_FORMAT_OUTPUT=$(cd "$TMP/build-hot-format" &&
   FORCE_SOURCE_DATE=1 SOURCE_DATE_EPOCH=1788292800 AITEX_METRICS=1 \
-  timeout 120 "$BIN" main.tex --no-cache --no-banner 2>&1)
+  limit 120 "$BIN" main.tex --no-cache --no-banner 2>&1)
 HOT_FORMAT_STATUS=$?
 HOT_FORMAT_DECODES=$(echo "$HOT_FORMAT_OUTPUT" |
   grep -oE '"format_decode_count":[0-9]+' |
@@ -225,7 +226,7 @@ gate "engine has zero deps" $? ""
 # unimplemented primitive's arguments as text passes the first and fails this.
 mkdir -p "$TMP/fmt" && cp vendor/plain/plain.tex "$TMP/fmt/"
 printf '\\input plain\n\\bye\n' > "$TMP/fmt/f.tex"
-( cd "$TMP/fmt" && timeout 120 "$BIN" pass f.tex --ini -o f.dvi >/dev/null 2>err.txt )
+( cd "$TMP/fmt" && limit 120 "$BIN" pass f.tex --ini -o f.dvi >/dev/null 2>err.txt )
 grep -q 'undefined control' "$TMP/fmt/err.txt" 2>/dev/null && UNDEF=1 || UNDEF=0
 gate "plain.tex: no undefined names" "$UNDEF" "$(grep -oE '[0-9]+ undefined' "$TMP/fmt/err.txt" | head -1)"
 
@@ -254,8 +255,8 @@ if [ -f corpus/puretex/DOCUMENTS ]; then
       cat "corpus/puretex/$f"
       grep -q '\\bye' "corpus/puretex/$f" || echo '\bye'
     } > "$TMP/doc/run_$b.tex"
-    ( cd "$TMP/doc" && max_print_line=1000 timeout 120 tex -ini -interaction=nonstopmode "run_$b.tex" >/dev/null 2>&1 )
-    ( cd "$TMP/doc" && timeout 120 "$BIN" pass "run_$b.tex" --ini -o "mine_$b.dvi" >/dev/null 2>&1 )
+    ( cd "$TMP/doc" && max_print_line=1000 limit 120 tex -ini -interaction=nonstopmode "run_$b.tex" >/dev/null 2>&1 )
+    ( cd "$TMP/doc" && limit 120 "$BIN" pass "run_$b.tex" --ini -o "mine_$b.dvi" >/dev/null 2>&1 )
     tc=$(chars "$TMP/doc/run_$b.dvi" | wc -l)
     oc=$(chars "$TMP/doc/mine_$b.dvi" | wc -l)
     tp=$(pages "$TMP/doc/run_$b.dvi"); op=$(pages "$TMP/doc/mine_$b.dvi")
@@ -351,7 +352,7 @@ if L=$(kpsewhich latex.ltx 2>/dev/null) && [ -n "$L" ]; then
   # latex.ltx actually loaded, so it doubles as a load check, and \fmtname
   # makes LaTeX say its own name (see the header's failure 2).
   printf '\\input latex.ltx\n\\immediate\\write-1{[fmt=\\fmtname]}\n\\catcode`\\@=11 \\@@end\n' > "$TMP/ltx/l.tex"
-  ( cd "$TMP/ltx" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 timeout 300 "$BIN" pass l.tex --ini -o l.dvi >out.txt 2>err.txt )
+  ( cd "$TMP/ltx" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 limit 300 "$BIN" pass l.tex --ini -o l.dvi >out.txt 2>err.txt )
   N=$(grep -oE '[0-9]+ undefined' "$TMP/ltx/err.txt" | head -1 | grep -oE '^[0-9]+')
   ERR=$(grep -oE 'aitex: [A-Za-z]+' "$TMP/ltx/err.txt" | head -1)
   grep -q 'fmt=LaTeX2e' "$TMP/ltx/out.txt" 2>/dev/null && LOADED=yes || LOADED=no
@@ -373,7 +374,7 @@ fi
 #       machinery, which makes the *bytes* active, never fired.
 mkdir -p "$TMP/enc"
 printf 'caf\xe9 na\xefve\n\\bye\n' > "$TMP/enc/latin1.tex"
-( cd "$TMP/enc" && timeout 60 "$BIN" pass latin1.tex --ini -o l1.dvi >/dev/null 2>e.txt )
+( cd "$TMP/enc" && limit 60 "$BIN" pass latin1.tex --ini -o l1.dvi >/dev/null 2>e.txt )
 grep -qE "panicked at|not valid UTF-8" "$TMP/enc/e.txt" && R=1 || R=0
 gate "latin-1 input: no panic" "$R" "$(grep -oE 'panicked at [^ ]*' "$TMP/enc/e.txt" | head -1)"
 
@@ -389,11 +390,11 @@ if L=$(kpsewhich latex.ltx 2>/dev/null) && [ -n "$L" ]; then
   # very mechanism under test.
   printf '\\input kernel\n' > "$TMP/u/mkfmt.tex"
   ( cd "$TMP/u" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-      timeout 300 "$BIN" mkfmt.tex --ini --dump fmt.afmt >/dev/null 2>&1 )
+      limit 300 "$BIN" mkfmt.tex --ini --dump fmt.afmt >/dev/null 2>&1 )
   printf '\\documentclass{article}\n\\begin{document}\nna\xc3\xafve caf\xc3\xa9 \xc5\x93uvre\n\\end{document}\n' > "$TMP/u/u.tex"
-  ( cd "$TMP/u" && timeout 300 pdflatex -output-format=dvi -interaction=nonstopmode u.tex >/dev/null 2>&1 )
+  ( cd "$TMP/u" && limit 300 pdflatex -output-format=dvi -interaction=nonstopmode u.tex >/dev/null 2>&1 )
   ( cd "$TMP/u" && AITEX_MAX_COMMANDS=2000000000 AITEX_MAX_STEPS=2000000000 \
-      timeout 300 "$BIN" pass u.tex --fmt fmt.afmt -o mine.dvi >/dev/null 2>&1 )
+      limit 300 "$BIN" pass u.tex --fmt fmt.afmt -o mine.dvi >/dev/null 2>&1 )
   tc=$(chars "$TMP/u/u.dvi" | wc -l); oc=$(chars "$TMP/u/mine.dvi" | wc -l)
   if [ "$tc" -eq 0 ]; then
     gate "utf-8 accents match pdflatex" 1 "pdflatex set nothing — check the oracle"

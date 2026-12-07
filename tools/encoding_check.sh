@@ -5,6 +5,7 @@
 # twice: positioned DVI drawing semantics against LaTeX and exact PDF text
 # extraction against pdfLaTeX.  The malformed UTF-8 cases must fail as LaTeX
 # errors without panicking in the byte-oriented input reader.
+. "$(dirname "$0")/lib/limit.sh"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -60,21 +61,21 @@ for encoding in utf8 latin1 latin9 cp1252; do
   } > "$TMP/ref/$encoding.tex"
   cp "$TMP/ref/$encoding.tex" "$TMP/ours/$encoding.tex"
 
-  ( cd "$TMP/ref" && timeout 300 latex -interaction=nonstopmode -halt-on-error \
+  ( cd "$TMP/ref" && limit 300 latex -interaction=nonstopmode -halt-on-error \
       "$encoding.tex" >/dev/null 2>&1 ) || {
     echo "source encodings: reference LaTeX rejected $encoding"; exit 1;
   }
-  ( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+  ( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
       -jobname="$encoding-pdf" "$encoding.tex" >/dev/null 2>&1 ) || {
     echo "source encodings: reference pdfLaTeX rejected $encoding"; exit 1;
   }
-  ( cd "$TMP/ours" && timeout 300 "$BIN" pass "$encoding.tex" --fmt fmt.afmt \
+  ( cd "$TMP/ours" && limit 300 "$BIN" pass "$encoding.tex" --fmt fmt.afmt \
       -halt-on-error -o "$encoding.dvi" >/dev/null 2>"$encoding-dvi.err" ) || {
     echo "source encodings: aiTeX rejected $encoding DVI input"
     sed -n '1,12p' "$TMP/ours/$encoding-dvi.err"
     exit 1
   }
-  ( cd "$TMP/ours" && timeout 300 "$BIN" pass "$encoding.tex" --fmt fmt.afmt \
+  ( cd "$TMP/ours" && limit 300 "$BIN" pass "$encoding.tex" --fmt fmt.afmt \
       -halt-on-error -o "$encoding.pdf" >/dev/null 2>"$encoding-pdf.err" ) || {
     echo "source encodings: aiTeX rejected $encoding PDF input"
     sed -n '1,12p' "$TMP/ours/$encoding-pdf.err"
@@ -119,12 +120,12 @@ for specimen in bad-continuation truncated-sequence; do
   } > "$TMP/ref/$specimen.tex"
   cp "$TMP/ref/$specimen.tex" "$TMP/ours/$specimen.tex"
 
-  if ( cd "$TMP/ref" && timeout 300 pdflatex -interaction=nonstopmode -halt-on-error \
+  if ( cd "$TMP/ref" && limit 300 pdflatex -interaction=nonstopmode -halt-on-error \
       "$specimen.tex" >/dev/null 2>&1 ); then
     echo "source encodings: malformed reference case $specimen unexpectedly succeeded"
     exit 1
   fi
-  if ( cd "$TMP/ours" && timeout 300 "$BIN" pass "$specimen.tex" --fmt fmt.afmt \
+  if ( cd "$TMP/ours" && limit 300 "$BIN" pass "$specimen.tex" --fmt fmt.afmt \
       -halt-on-error -o "$specimen.pdf" >"$specimen.out" 2>"$specimen.err" ); then
     echo "source encodings: malformed aiTeX case $specimen unexpectedly succeeded"
     exit 1
