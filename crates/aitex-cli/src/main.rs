@@ -1296,6 +1296,11 @@ mod tests {
         assert!(source.contains(".pdf.aitex.\\Gin@page.\\Gin@pagebox.xbb"));
         assert!(source.contains(".ai.aitex.\\Gin@page.\\Gin@pagebox.xbb"));
         assert!(source.contains("\\def\\aitex@draftsafe@Gread##1##2"));
+        // dvipdfmx.def's include macro changed arity between releases; a
+        // wrapper with parameters swallows the token after a graphic, which
+        // in a tabular cell is the `&`.
+        assert!(source.contains("\\def\\Ginclude@dvipdfmx{"));
+        assert!(!source.contains("\\def\\Ginclude@dvipdfmx##"));
         assert!(source.contains(concat!(
             "\\def\\aitex@pdf@begin{",
             "\\ifaitex@pdfbegun\\else",

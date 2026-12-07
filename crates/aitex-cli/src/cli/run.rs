@@ -981,9 +981,12 @@ fn source_for_run(
             "}",
             "\\@ifundefined{Ginclude@dvipdfmx}{}{",
             "\\let\\aitex@explicit@Ginclude@dvipdfmx\\Ginclude@dvipdfmx",
-            "\\def\\Ginclude@dvipdfmx##1##2{",
+            // No parameters: the saved driver macro reads its own. Its arity
+            // changed between dvipdfmx.def releases (v5.0n takes one), and a
+            // wrapper that assumes two takes the next input token as well.
+            "\\def\\Ginclude@dvipdfmx{",
             "\\special{aitex:pdftex-ignore-next-driver-graphic}",
-            "\\aitex@explicit@Ginclude@dvipdfmx{##1}{##2}",
+            "\\aitex@explicit@Ginclude@dvipdfmx",
             "}",
             "}",
             // pdfTeX's begin-document epstopdf hook still converts and embeds
@@ -1018,7 +1021,12 @@ fn source_for_run(
             // has to guess which path produced the ordinary image special.
             "\\@ifundefined{Ginclude@dvipdfmx}{}{",
             "\\let\\aitex@transport@Ginclude@dvipdfmx\\Ginclude@dvipdfmx",
-            "\\def\\Ginclude@dvipdfmx##1##2{",
+            // No parameters, as above: dvipdfmx.def v5.0n's macro takes one
+            // argument, and a two-parameter wrapper swallowed the token after
+            // the graphic. Inside a tabular cell that is the `&`, so every
+            // PNG or JPEG in a table broke the alignment and looped on
+            // recovery errors until the step budget ran out.
+            "\\def\\Ginclude@dvipdfmx{",
             "\\def\\aitex@graphic@bang{!}",
             "\\let\\aitex@graphic@scalex\\Gin@scalex",
             "\\let\\aitex@graphic@scaley\\Gin@scaley",
@@ -1030,7 +1038,7 @@ fn source_for_run(
             "\\ifx\\aitex@graphic@scalex\\aitex@graphic@bang\\def\\aitex@graphic@scalex{1}\\fi",
             "\\ifx\\aitex@graphic@scaley\\aitex@graphic@bang\\def\\aitex@graphic@scaley{1}\\fi",
             "\\special{aitex:pdftex-graphic-scale \\aitex@graphic@scalex,\\aitex@graphic@scaley}",
-            "\\aitex@transport@Ginclude@dvipdfmx{##1}{##2}",
+            "\\aitex@transport@Ginclude@dvipdfmx",
             "}",
             "}",
             // dvips/dvipdfmx round PSfile's rwi/rhi fields to tenths of a bp.
